@@ -1,0 +1,118 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { Ledger } from '../src/ledger.js'
+
+// Real server process over stdio, real public Polymarket data, temporary ledger.
+// Needs network access; no keys. Run after `pnpm build` (pnpm test:e2e does both).
+
+interface Result { ok: boolean; [k: string]: any }
+const dir = mkdtempSync(join(tmpdir(), 'e2e-'))
+const ledgerPath = join(dir, 'paper.jsonl')
+const open: Client[] = []
+
+async function start(role: string): Promise<Client> {
+  const transport = new StdioClientTransport({
+    command: 'node',
+    args: [resolve('dist/server.js')],
+    env: { ...getDefaultEnvironment(), ROLE: role, MODE: 'paper', LEDGER_PATH: ledgerPath },
+  })
+  const client = new Client({ name: 'e2e', version: '1' })
+  await client.connect(transport)
+  open.push(client)
+  return client
+}
+
+async function call(client: Client, name: string, args: Record<string, unknown> = {}): Promise<Result> {
+  const res = (await client.callTool({ name, arguments: args })) as { content: Array<{ text: string }> }
+  return JSON.parse(res.content[0]!.text) as Result
+}
+
+let tokenId = ''
+let question = ''
+let marketId = ''
+
+afterAll(async () => {
+  await Promise.all(open.map((c) => c.close()))
+  rmSync(dir, { recursive: true, force: true })
+})
+
+describe('fund MCP end to end', () => {
+  beforeAll(async () => {
+    const sherlock = await start('sherlock')
+    const listed = await call(sherlock, 'polymarket_list_markets', { limit: 20 })
+    for (const m of listed.markets) {
+      const book = await call(sherlock, 'polymarket_get_orderbook', { token_id: m.yes_token_id })
+      if (book.best_ask && book.best_bid && book.best_bid > 0.005 && book.asks[0].size * book.best_ask > 50 && book.bids[0].size * book.best_bid > 50) {
+        tokenId = m.yes_token_id; question = m.question; marketId = m.market_id
+        break
+      }
+    }
+    expect(tokenId).not.toBe('')
+  })
+
+  it('lists exactly the tools of each role', async () => {
+    const expected: Record<string, number> = { tywin: 5, sherlock: 5, mike: 6 }
+    for (const role of Object.keys(expected)) {
+      const client = await start(role)
+      expect((await client.listTools()).tools).toHaveLength(expected[role]!)
+    }
+  })
+
+  it('reads a real book that is sorted best-first', async () => {
+    const sherlock = await start('sherlock')
+    const book = await call(sherlock, 'polymarket_get_orderbook', { token_id: tokenId })
+    expect(book.best_bid).toBe(book.bids[0].price)
+    expect(book.best_ask).toBe(book.asks[0].price)
+    expect(book.best_bid).toBeLessThan(book.best_ask)
+  })
+
+  it('round trips a paper buy and sell with the numbers the fills imply', async () => {
+    const sherlock = await start('sherlock')
+    const buy = await call(sherlock, 'polymarket_place_order', { token_id: tokenId, side: 'buy', size_usd: 10 })
+    expect(buy).toMatchObject({ ok: true, mode: 'paper', simulated: true, side: 'buy' })
+    let positions = await call(sherlock, 'fund_get_positions', {})
+    expect(positions.pods[0].cash_usd).toBeCloseTo(1000 - buy.cost_usd, 6)
+    expect(positions.pods[0].positions[0]).toMatchObject({ token_id: tokenId, shares: buy.shares })
+
+    const book = await call(sherlock, 'polymarket_get_orderbook', { token_id: tokenId })
+    const sell = await call(sherlock, 'polymarket_place_order', { token_id: tokenId, side: 'sell', size_usd: buy.shares * book.best_bid })
+    expect(sell).toMatchObject({ ok: true, side: 'sell' })
+    positions = await call(sherlock, 'fund_get_positions', {})
+    expect(positions.pods[0].positions).toEqual([])
+    expect(positions.pods[0].cash_usd).toBeCloseTo(1000 - buy.cost_usd + sell.cost_usd, 6)
+
+    const score = await call(sherlock, 'fund_get_scorecard', {})
+    expect(score.trades).toBe(2)
+    expect(score.net_pnl_usd).toBeCloseTo(sell.cost_usd - buy.cost_usd, 6)
+
+    mkdirSync('e2e/proof', { recursive: true })
+    writeFileSync('e2e/proof/session.json', JSON.stringify({ market_id: marketId, question, token_id: tokenId, buy_price: buy.price, sell_price: sell.price, buy_order_id: buy.order_id }, null, 2))
+  })
+
+  it('lets tywin halt a pod so its buys are vetoed while its sells still work', async () => {
+    const mike = await start('mike')
+    const tywin = await start('tywin')
+    const buy = await call(mike, 'polymarket_place_order', { token_id: tokenId, side: 'buy', size_usd: 10 })
+    expect(buy.ok).toBe(true)
+    await call(tywin, 'fund_set_halt', { scope: 'pod_b', on: true, reason: 'e2e' })
+    const blocked = await call(mike, 'polymarket_place_order', { token_id: tokenId, side: 'buy', size_usd: 10 })
+    expect(blocked).toMatchObject({ ok: false, error: { code: 'VETOED' } })
+    const book = await call(mike, 'polymarket_get_orderbook', { token_id: tokenId })
+    const sell = await call(mike, 'polymarket_place_order', { token_id: tokenId, side: 'sell', size_usd: buy.shares * book.best_bid })
+    expect(sell.ok).toBe(true)
+  })
+
+  it('denies mike setting an allocation', async () => {
+    const mike = await start('mike')
+    expect(await call(mike, 'fund_set_allocation', { pod: 'pod_b', amount_usd: 500 })).toMatchObject({ ok: false, error: { code: 'ROLE_DENIED' } })
+  })
+
+  it('leaves one ledger line per step', () => {
+    const types = new Ledger(ledgerPath).readAll().map((e) => e.type)
+    expect(types).toEqual(['fill', 'fill', 'fill', 'halt', 'veto', 'fill', 'deny'])
+  })
+})
