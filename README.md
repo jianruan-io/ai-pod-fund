@@ -33,7 +33,7 @@ The server reads its role from the `ROLE` environment variable. The pod of a tra
 
 ## Paper and live
 
-The same code runs as two independent servers, started with `MODE=paper` or `MODE=live`. Each has its own ledger (`data/paper.jsonl`, `data/live.jsonl`), so books and scorecards never mix, and no tool takes a mode input. An agent's `.mcp.json` names the server (`fund-paper` or `fund-live`), so the mode is visible in every tool name. `paper` simulates fills against the live order book. `live` is not built yet and refuses to start.
+The same code runs as two independent servers, started with `MODE=paper` or `MODE=live`. Each has its own ledger (`data/paper.jsonl`, `data/live.jsonl`), so books and scorecards never mix, and no tool takes a mode input. An agent's `.mcp.json` names the server (`ai-pod-fund-paper` or `ai-pod-fund-live`), so the mode is visible in every tool name. `paper` simulates fills against the live order book. `live` is not built yet and refuses to start.
 
 ## Seeing the tool calls
 
@@ -72,6 +72,7 @@ pnpm test:unit          # each module on its own
 pnpm test:integration   # whole server, real temporary ledger file
 pnpm test:e2e           # real server process, real public Polymarket data
 pnpm test:proof         # Playwright video and screenshots (e2e/proof/)
+ROLE=sherlock pnpm inspect   # MCP Inspector in the browser: click each tool and see the result
 bash e2e/agent-smoke.sh # a real Claude agent calls the tools
 pnpm check:live         # every tool against real services; needs the keys below
 ```
@@ -79,6 +80,6 @@ pnpm check:live         # every tool against real services; needs the keys below
 Agent config (one server per mode, same code):
 
 ```json
-{ "mcpServers": { "fund-paper": { "command": "node", "args": ["dist/server.js"],
+{ "mcpServers": { "ai-pod-fund-paper": { "command": "node", "args": ["dist/server.js"],
   "env": { "ROLE": "sherlock", "MODE": "paper" } } } }
 ```

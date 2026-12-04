@@ -11,6 +11,7 @@
     "test:unit": "vitest run src/__tests__/unit",
     "test:integration": "vitest run src/__tests__/integration",
     "test:e2e": "pnpm build && vitest run e2e",
+    "inspect": "pnpm build && mcp-inspector -e ROLE=${ROLE:-sherlock} -e MODE=paper node dist/server.js",
     "test:proof": "pnpm build && playwright test e2e/proof.spec.ts",
     "check:live": "pnpm build && tsx scripts/check-live.ts",
     "worktree": "bash scripts/new-worktree.sh"
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "@golevelup/ts-vitest": "^4.0.1",
+    "@modelcontextprotocol/inspector": "^2.17.0",
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",

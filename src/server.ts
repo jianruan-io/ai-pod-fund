@@ -226,7 +226,7 @@ export function createFundServer(deps: ServerDeps): Server {
     }
   }
 
-  const server = new Server({ name: `fund-${mode}`, version: '0.1.0' }, { capabilities: { tools: {} } })
+  const server = new Server({ name: `ai-pod-fund-${mode}`, version: '0.1.0' }, { capabilities: { tools: {} } })
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: toolsFor(role).map((name) => ({
