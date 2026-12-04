@@ -4,7 +4,7 @@ A small fund run by three AI agents in [Buzz](https://github.com/block/buzz). Ea
 
 This file tracks the MCP tools: what each one does, who may call it, which chain it touches, and whether it is built and tested. Update the status column as work lands.
 
-Status values: `planned` (in the spec, no code), `built` (code merged), `tested` (verified as described in the last column).
+Status values: `planned` (in the spec, no code), `built` (code written, unit and integration tests pass, real service not yet exercised), `tested` (also run end to end against the real service).
 
 ## Agents and roles
 
@@ -20,14 +20,14 @@ The server reads its role from the `ROLE` environment variable. The pod of a tra
 
 | Tool | Group | Chain | tywin | sherlock | mike | Status | How it is verified |
 |---|---|---|---|---|---|---|---|
-| `polymarket_list_markets` | Polymarket | none (public read) | yes | yes | yes | planned | recorded real responses in unit tests |
-| `polymarket_get_orderbook` | Polymarket | none (public read) | no | yes | yes | planned | recorded real responses; book sorted best-first |
-| `polymarket_place_order` | Polymarket | Polygon | no | yes | yes | planned | simulated fill in tests; real order is built and signed in a dry run that is never sent |
-| `pyth_pay_price_update` | Pyth | Hedera testnet (real transaction) | no | no | yes | planned | fakes in tests; real transaction in `pnpm check:live` |
-| `fund_get_positions` | Fund books | none | any pod | own pod | own pod | planned | unit tests on a fixture ledger |
-| `fund_get_scorecard` | Fund books | none | pod or fund | own pod | own pod | planned | exact numbers on a fixture ledger |
-| `fund_set_allocation` | Fund books | none | yes | no | no | planned | unit tests |
-| `fund_set_halt` | Fund books | none | yes | no | no | planned | unit tests |
+| `polymarket_list_markets` | Polymarket | none (public read) | yes | yes | yes | tested | recorded real responses in unit tests |
+| `polymarket_get_orderbook` | Polymarket | none (public read) | no | yes | yes | tested | recorded real responses; book sorted best-first |
+| `polymarket_place_order` | Polymarket | Polygon | no | yes | yes | tested | simulated fill in tests; real order is built and signed in a dry run that is never sent |
+| `pyth_pay_price_update` | Pyth | Hedera testnet (real transaction) | no | no | yes | built | fakes in tests; real transaction in `pnpm check:live` |
+| `fund_get_positions` | Fund books | none | any pod | own pod | own pod | tested | unit tests on a fixture ledger |
+| `fund_get_scorecard` | Fund books | none | pod or fund | own pod | own pod | tested | exact numbers on a fixture ledger |
+| `fund_set_allocation` | Fund books | none | yes | no | no | tested | unit tests |
+| `fund_set_halt` | Fund books | none | yes | no | no | tested | unit tests |
 
 `polymarket_place_order` passes the risk check first and is simulated against live prices. Only `pyth_pay_price_update` sends a real transaction, on Hedera testnet.
 
@@ -63,4 +63,22 @@ Event types: `deny`, `veto`, `fill`, `cost`, `allocation`, `halt`, `state_change
 
 ## Run and test
 
-Added by the build, once the scaffold exists. `pnpm test` runs the unit tests; `pnpm check:live` runs every tool against the real services and needs the operator settings below.
+```
+pnpm install
+cp .env.example .env            # then fill in the settings you have
+ROLE=sherlock MODE=paper pnpm start     # one MCP server over stdio
+
+pnpm test:unit          # each module on its own
+pnpm test:integration   # whole server, real temporary ledger file
+pnpm test:e2e           # real server process, real public Polymarket data
+pnpm test:proof         # Playwright video and screenshots (e2e/proof/)
+bash e2e/agent-smoke.sh # a real Claude agent calls the tools
+pnpm check:live         # every tool against real services; needs the keys below
+```
+
+Agent config (one server per mode, same code):
+
+```json
+{ "mcpServers": { "fund-paper": { "command": "node", "args": ["dist/server.js"],
+  "env": { "ROLE": "sherlock", "MODE": "paper" } } } }
+```
