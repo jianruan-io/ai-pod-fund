@@ -1,0 +1,232 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { createMock, type DeepMocked } from '@golevelup/ts-vitest'
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { createFundServer } from '../../server.js'
+import { Ledger } from '../../ledger.js'
+import { toolsFor } from '../../roles.js'
+import type { PolymarketClient } from '../../venues/polymarket.js'
+import type { PythClient } from '../../venues/pyth.js'
+import type { Role } from '../../types.js'
+import { buildBook, buildConfig } from '../__fixtures__/builders.js'
+
+interface Result { ok: boolean; [k: string]: any }
+
+describe('fund server', () => {
+  let dir: string
+  let ledger: Ledger
+  let polymarket: DeepMocked<PolymarketClient>
+  let pyth: DeepMocked<PythClient>
+  let mirrored: string[]
+  const clients: Client[] = []
+
+  async function start(role: Role): Promise<Client> {
+    const config = buildConfig({ role, ledgerPath: join(dir, 'paper.jsonl') })
+    const server = createFundServer({
+      config, ledger: new Ledger(config.ledgerPath), polymarket, pyth,
+      mirror: { mirror: async (e) => { mirrored.push(e.type) } },
+    })
+    const [a, b] = InMemoryTransport.createLinkedPair()
+    const client = new Client({ name: 'test', version: '1' })
+    await Promise.all([server.connect(a), client.connect(b)])
+    clients.push(client)
+    return client
+  }
+
+  async function call(client: Client, name: string, args: Record<string, unknown> = {}): Promise<Result> {
+    const res = (await client.callTool({ name, arguments: args })) as { content: Array<{ text: string }> }
+    return JSON.parse(res.content[0]!.text) as Result
+  }
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'server-'))
+    mirrored = []
+    polymarket = createMock<PolymarketClient>()
+    pyth = createMock<PythClient>()
+    polymarket.getOrderbook.mockResolvedValue(buildBook())
+    polymarket.getMarketByToken.mockResolvedValue({ market_id: 'M1', question: 'Will it rain?', outcome: 'Yes' })
+    polymarket.getSettlement.mockResolvedValue({ settled: false })
+    polymarket.listMarkets.mockResolvedValue([])
+  })
+
+  afterEach(async () => {
+    await Promise.all(clients.splice(0).map((c) => c.close()))
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  const events = () => new Ledger(join(dir, 'paper.jsonl')).readAll()
+
+  describe('tool listing', () => {
+    it.each(['tywin', 'sherlock', 'mike'] as const)('lists exactly the tools of %s', async (role) => {
+      const client = await start(role)
+      const names = (await client.listTools()).tools.map((t) => t.name).sort()
+      expect(names).toEqual([...toolsFor(role)].sort())
+    })
+
+    it('matches the README tool table to the tools the server can register', () => {
+      const readme = readFileSync(new URL('../../../README.md', import.meta.url), 'utf8')
+      const inTable = [...readme.matchAll(/^\| `([a-z_]+)` \|/gm)].map((m) => m[1]!).sort()
+      const registered = [...new Set((['tywin', 'sherlock', 'mike'] as const).flatMap((r) => toolsFor(r)))].sort()
+      expect(inTable).toEqual(registered)
+    })
+  })
+
+  describe('polymarket_place_order', () => {
+    it('fills a buy, reports paper and simulated, and writes a fill event', async () => {
+      const client = await start('sherlock')
+      const res = await call(client, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 50, rationale: 'test' })
+      expect(res).toMatchObject({ ok: true, status: 'filled', mode: 'paper', simulated: true, pod: 'pod_a', price: 0.4, shares: 125 })
+      expect(res.cost_usd).toBeCloseTo(50, 6)
+      expect(events().map((e) => e.type)).toEqual(['fill'])
+      expect(events()[0]?.id).toBe(res.order_id)
+      expect(mirrored).toEqual(['fill'])
+    })
+
+    it('shows the new cash and position in get_positions', async () => {
+      const client = await start('sherlock')
+      await call(client, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 50 })
+      const res = await call(client, 'fund_get_positions', {})
+      expect(res.pods).toHaveLength(1)
+      expect(res.pods[0].cash_usd).toBeCloseTo(950, 6)
+      expect(res.pods[0].positions[0]).toMatchObject({ token_id: '111', shares: 125, outcome: 'Yes' })
+    })
+
+    it('vetoes an order over the cap and writes a veto event', async () => {
+      const client = await start('sherlock')
+      const res = await call(client, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 150 })
+      expect(res).toMatchObject({ ok: false, error: { code: 'VETOED' } })
+      expect(res.error.message).toContain('order cap')
+      expect(events().map((e) => e.type)).toEqual(['veto'])
+    })
+
+    it('answers THIN_BOOK when the order is bigger than the best level', async () => {
+      polymarket.getOrderbook.mockResolvedValue(buildBook({ asks: [{ price: 0.4, size: 10 }] }))
+      const client = await start('sherlock')
+      const res = await call(client, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 50 })
+      expect(res).toMatchObject({ ok: false, error: { code: 'THIN_BOOK' } })
+    })
+
+    it('answers BAD_INPUT naming the field when size_usd is missing', async () => {
+      const client = await start('sherlock')
+      const res = await call(client, 'polymarket_place_order', { token_id: '111', side: 'buy' })
+      expect(res).toMatchObject({ ok: false, error: { code: 'BAD_INPUT' } })
+      expect(res.error.message).toContain('size_usd')
+    })
+
+    it('charges the fee as a separate cost event when FEE_BPS is set', async () => {
+      const config = buildConfig({ role: 'sherlock', feeBps: 100, ledgerPath: join(dir, 'paper.jsonl') })
+      const server = createFundServer({ config, ledger: new Ledger(config.ledgerPath), polymarket, pyth, mirror: { mirror: async () => {} } })
+      const [a, b] = InMemoryTransport.createLinkedPair()
+      const client = new Client({ name: 't', version: '1' })
+      await Promise.all([server.connect(a), client.connect(b)])
+      clients.push(client)
+      await call(client, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 50 })
+      expect(events().map((e) => e.type)).toEqual(['fill', 'cost'])
+      expect((events()[1]!.data as { amount_usd: number }).amount_usd).toBeCloseTo(0.5, 6)
+    })
+  })
+
+  describe('role gate', () => {
+    it('denies an out-of-role call and writes a deny event', async () => {
+      const client = await start('mike')
+      const res = await call(client, 'fund_set_allocation', { pod: 'pod_a', amount_usd: 500 })
+      expect(res).toMatchObject({ ok: false, error: { code: 'ROLE_DENIED' } })
+      expect(events().map((e) => e.type)).toEqual(['deny'])
+    })
+
+    it('denies a PM reading the other pod', async () => {
+      const client = await start('mike')
+      const positions = await call(client, 'fund_get_positions', { pod: 'pod_a' })
+      const score = await call(client, 'fund_get_scorecard', { pod: 'pod_a' })
+      expect(positions).toMatchObject({ ok: false, error: { code: 'ROLE_DENIED' } })
+      expect(score).toMatchObject({ ok: false, error: { code: 'ROLE_DENIED' } })
+    })
+
+    it('lets tywin read the whole fund scorecard', async () => {
+      const client = await start('tywin')
+      const res = await call(client, 'fund_get_scorecard', {})
+      expect(res).toMatchObject({ ok: true, pod: 'fund', mode: 'paper', equity_usd: 2000, net_pnl_usd: 0, status: 'active' })
+    })
+  })
+
+  describe('fund_set_allocation', () => {
+    it('changes the pod cash and writes an allocation event', async () => {
+      const client = await start('tywin')
+      const res = await call(client, 'fund_set_allocation', { pod: 'pod_b', amount_usd: 600 })
+      expect(res).toMatchObject({ ok: true, pod: 'pod_b', allocation_usd: 600, cash_usd: 600 })
+      expect(events().map((e) => e.type)).toEqual(['allocation'])
+    })
+
+    it('vetoes an allocation that takes the fund over its bankroll', async () => {
+      const client = await start('tywin')
+      const res = await call(client, 'fund_set_allocation', { pod: 'pod_b', amount_usd: 1500 })
+      expect(res).toMatchObject({ ok: false, error: { code: 'VETOED' } })
+      expect(res.error.message).toContain('over bankroll')
+    })
+
+    it('vetoes lowering an allocation below cash tied up in positions', async () => {
+      const sherlock = await start('sherlock')
+      await call(sherlock, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 100 })
+      const tywin = await start('tywin')
+      const res = await call(tywin, 'fund_set_allocation', { pod: 'pod_a', amount_usd: 50 })
+      expect(res).toMatchObject({ ok: false, error: { code: 'VETOED' } })
+      expect(res.error.message).toContain('cash tied up')
+    })
+  })
+
+  describe('fund_set_halt', () => {
+    it('blocks buys in the halted pod but still lets it sell', async () => {
+      const mike = await start('mike')
+      await call(mike, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 50 })
+      const tywin = await start('tywin')
+      expect(await call(tywin, 'fund_set_halt', { scope: 'pod_b', on: true, reason: 'test' })).toMatchObject({ ok: true, halted: true })
+      const buy = await call(mike, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 10 })
+      expect(buy).toMatchObject({ ok: false, error: { code: 'VETOED' } })
+      expect(buy.error.message).toContain('halted')
+      const sell = await call(mike, 'polymarket_place_order', { token_id: '111', side: 'sell', size_usd: 19 })
+      expect(sell).toMatchObject({ ok: true, side: 'sell' })
+    })
+  })
+
+  describe('settlement', () => {
+    it('pays out a settled winning position and removes it from positions', async () => {
+      const client = await start('sherlock')
+      await call(client, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 50 })
+      polymarket.getSettlement.mockResolvedValue({ settled: true, winning_token_id: '111' })
+      const res = await call(client, 'fund_get_positions', {})
+      expect(res.pods[0].positions).toEqual([])
+      expect(res.pods[0].cash_usd).toBeCloseTo(1075, 6)
+      expect(events().map((e) => e.type)).toEqual(['fill', 'fill'])
+      expect((events()[1]!.data as { kind: string }).kind).toBe('settlement')
+    })
+  })
+
+  describe('pyth_pay_price_update', () => {
+    it('books the oracle fee as a cost on pod_b', async () => {
+      pyth.payUpdate.mockResolvedValue({ tx_hash: '0xabc', hashscan_url: 'https://hashscan.io/testnet/transaction/0xabc', fee_hbar: 0.001, price_usd: 0.04584133, publish_time: 1795910400, cost_usd: 0.00004584133 })
+      const client = await start('mike')
+      const res = await call(client, 'pyth_pay_price_update', {})
+      expect(res).toMatchObject({ ok: true, mode: 'paper', tx_hash: '0xabc' })
+      expect(events()[0]).toMatchObject({ type: 'cost', pod: 'pod_b', data: expect.objectContaining({ kind: 'oracle', tx_hash: '0xabc' }) })
+      const score = await call(client, 'fund_get_scorecard', {})
+      expect(score.costs_usd).toBeCloseTo(0.00004584133, 12)
+    })
+
+    it('passes through an upstream error and writes no cost', async () => {
+      const { ToolError } = await import('../../errors.js')
+      pyth.payUpdate.mockRejectedValue(new ToolError('UPSTREAM_ERROR', 'pyth: not configured'))
+      const client = await start('mike')
+      const res = await call(client, 'pyth_pay_price_update', {})
+      expect(res).toMatchObject({ ok: false, error: { code: 'UPSTREAM_ERROR' } })
+      expect(events()).toEqual([])
+    })
+
+    it('denies sherlock', async () => {
+      const client = await start('sherlock')
+      expect(await call(client, 'pyth_pay_price_update', {})).toMatchObject({ ok: false, error: { code: 'ROLE_DENIED' } })
+    })
+  })
+})

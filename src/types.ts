@@ -1,0 +1,61 @@
+export type Role = 'tywin' | 'sherlock' | 'mike'
+export type Pod = 'pod_a' | 'pod_b'
+export type Mode = 'paper' | 'live'
+
+export type ToolName =
+  | 'polymarket_list_markets'
+  | 'polymarket_get_orderbook'
+  | 'polymarket_place_order'
+  | 'pyth_pay_price_update'
+  | 'fund_get_positions'
+  | 'fund_get_scorecard'
+  | 'fund_set_allocation'
+  | 'fund_set_halt'
+
+export type ErrorCode = 'ROLE_DENIED' | 'VETOED' | 'THIN_BOOK' | 'NOT_FOUND' | 'BAD_INPUT' | 'UPSTREAM_ERROR'
+
+export const EVENT_TYPES = ['deny', 'veto', 'fill', 'cost', 'allocation', 'halt', 'state_change'] as const
+export type EventType = (typeof EVENT_TYPES)[number]
+
+export interface NewEvent {
+  role: Role
+  mode: Mode
+  pod: Pod | null
+  type: EventType
+  data: Record<string, unknown>
+}
+
+export interface LedgerEvent extends NewEvent {
+  id: string
+  ts: string
+}
+
+export interface BookLevel {
+  price: number
+  size: number
+}
+
+export interface Orderbook {
+  token_id: string
+  best_bid: number | null
+  best_ask: number | null
+  mid: number | null
+  tick_size: number
+  min_order_shares: number
+  bids: BookLevel[]
+  asks: BookLevel[]
+}
+
+export interface MarketSummary {
+  market_id: string
+  condition_id: string
+  question: string
+  end_date: string | null
+  volume_usd: number
+  liquidity_usd: number
+  yes_token_id: string
+  no_token_id: string
+  yes_price: number
+  tick_size: number
+  min_order_shares: number
+}

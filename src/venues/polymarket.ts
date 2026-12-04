@@ -1,0 +1,94 @@
+import { ToolError } from '../errors.js'
+import type { MarketSummary, Orderbook } from '../types.js'
+
+const GAMMA = 'https://gamma-api.polymarket.com'
+const CLOB = 'https://clob.polymarket.com'
+
+type Fetch = typeof fetch
+type Raw = Record<string, any>
+
+export class PolymarketClient {
+  constructor(private readonly fetchFn: Fetch = fetch) {}
+
+  private async get(url: string, notFoundIs404 = false): Promise<unknown> {
+    let res: Response
+    try {
+      res = await this.fetchFn(url)
+    } catch (err) {
+      throw new ToolError('UPSTREAM_ERROR', `polymarket request failed: ${(err as Error).message}`)
+    }
+    if (res.status === 404 && notFoundIs404) throw new ToolError('NOT_FOUND', 'polymarket has no order book for this token')
+    if (!res.ok) throw new ToolError('UPSTREAM_ERROR', `polymarket answered ${res.status}`)
+    return res.json()
+  }
+
+  async listMarkets(args: { query?: string; limit: number }): Promise<MarketSummary[]> {
+    const raw = (await this.get(
+      `${GAMMA}/markets?active=true&closed=false&order=volumeNum&ascending=false&limit=100`,
+    )) as Raw[]
+    const needle = args.query?.toLowerCase()
+    const out: MarketSummary[] = []
+    for (const m of raw) {
+      if (!m.enableOrderBook || !m.acceptingOrders) continue
+      const outcomes = JSON.parse(m.outcomes ?? '[]') as string[]
+      if (outcomes.length !== 2 || outcomes[0] !== 'Yes' || outcomes[1] !== 'No') continue
+      if (needle && !String(m.question).toLowerCase().includes(needle)) continue
+      const tokens = JSON.parse(m.clobTokenIds ?? '[]') as string[]
+      const prices = JSON.parse(m.outcomePrices ?? '[]') as string[]
+      out.push({
+        market_id: String(m.id),
+        condition_id: m.conditionId,
+        question: m.question,
+        end_date: m.endDate ?? null,
+        volume_usd: Number(m.volumeNum ?? 0),
+        liquidity_usd: Number(m.liquidityNum ?? 0),
+        yes_token_id: tokens[0] as string,
+        no_token_id: tokens[1] as string,
+        yes_price: Number(prices[0]),
+        tick_size: Number(m.orderPriceMinTickSize),
+        min_order_shares: Number(m.orderMinSize),
+      })
+      if (out.length >= args.limit) break
+    }
+    return out
+  }
+
+  async getOrderbook(tokenId: string): Promise<Orderbook> {
+    if (!/^\d{1,100}$/.test(tokenId)) throw new ToolError('BAD_INPUT', 'token_id must be 1 to 100 digits')
+    const raw = (await this.get(`${CLOB}/book?token_id=${tokenId}`, true)) as Raw
+    const level = (l: Raw) => ({ price: Number(l.price), size: Number(l.size) })
+    const bids = ((raw.bids ?? []) as Raw[]).map(level).sort((a, b) => b.price - a.price)
+    const asks = ((raw.asks ?? []) as Raw[]).map(level).sort((a, b) => a.price - b.price)
+    const best_bid = bids[0]?.price ?? null
+    const best_ask = asks[0]?.price ?? null
+    return {
+      token_id: tokenId,
+      best_bid,
+      best_ask,
+      mid: best_bid !== null && best_ask !== null ? (best_bid + best_ask) / 2 : null,
+      tick_size: Number(raw.tick_size),
+      min_order_shares: Number(raw.min_order_size),
+      bids: bids.slice(0, 10),
+      asks: asks.slice(0, 10),
+    }
+  }
+
+  async getMarketByToken(tokenId: string): Promise<{ market_id: string; question: string; outcome: 'Yes' | 'No' }> {
+    const raw = (await this.get(`${GAMMA}/markets?clob_token_ids=${tokenId}`)) as Raw[]
+    const m = raw[0]
+    if (!m) throw new ToolError('NOT_FOUND', 'no polymarket market has this token')
+    const tokens = JSON.parse(m.clobTokenIds ?? '[]') as string[]
+    return { market_id: String(m.id), question: m.question, outcome: tokens.indexOf(tokenId) === 1 ? 'No' : 'Yes' }
+  }
+
+  async getSettlement(marketId: string): Promise<{ settled: false } | { settled: true; winning_token_id: string }> {
+    const raw = (await this.get(`${GAMMA}/markets?id=${marketId}`)) as Raw[]
+    const m = raw[0]
+    if (!m || m.closed !== true || m.umaResolutionStatus !== 'resolved') return { settled: false }
+    const prices = JSON.parse(m.outcomePrices ?? '[]') as string[]
+    const tokens = JSON.parse(m.clobTokenIds ?? '[]') as string[]
+    const winner = prices.findIndex((p) => Number(p) === 1)
+    const token = tokens[winner]
+    return winner >= 0 && token ? { settled: true, winning_token_id: token } : { settled: false }
+  }
+}

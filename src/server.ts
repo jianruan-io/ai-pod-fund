@@ -1,0 +1,290 @@
+import { pathToFileURL } from 'node:url'
+import { z } from 'zod'
+import { Server } from '@modelcontextprotocol/sdk/server/index.js'
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
+import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
+import { loadConfig, ConfigError, type Config } from './config.js'
+import { ToolError } from './errors.js'
+import { createHcsMirror, type HcsMirror } from './hcs.js'
+import { Ledger, replay } from './ledger.js'
+import { assertDepth, feeUsd, quoteOrder } from './paper-broker.js'
+import { PolymarketClient } from './venues/polymarket.js'
+import { PythClient } from './venues/pyth.js'
+import { checkOrder, drawdownPct } from './risk.js'
+import { canSeePod, ownPod, toolsFor } from './roles.js'
+import { buildPositions, buildScorecard, podEquity, podStatus, type Marks } from './scorecard.js'
+import type { LedgerEvent, NewEvent, Pod, ToolName } from './types.js'
+
+export interface ServerDeps {
+  config: Config
+  ledger: Ledger
+  polymarket: PolymarketClient
+  pyth: PythClient
+  mirror: HcsMirror
+}
+
+const podEnum = z.enum(['pod_a', 'pod_b'])
+const SCHEMAS = {
+  polymarket_list_markets: z.object({ query: z.string().min(1).max(100).optional(), limit: z.number().int().min(1).max(20).default(10) }),
+  polymarket_get_orderbook: z.object({ token_id: z.string().regex(/^\d{1,100}$/, 'digits only, 1 to 100 characters') }),
+  polymarket_place_order: z.object({
+    token_id: z.string().regex(/^\d{1,100}$/, 'digits only, 1 to 100 characters'),
+    side: z.enum(['buy', 'sell']),
+    size_usd: z.number().positive(),
+    rationale: z.string().max(500).optional(),
+  }),
+  pyth_pay_price_update: z.object({ rationale: z.string().max(500).optional() }),
+  fund_get_positions: z.object({ pod: podEnum.optional() }),
+  fund_get_scorecard: z.object({ pod: z.enum(['pod_a', 'pod_b', 'fund']).optional() }),
+  fund_set_allocation: z.object({ pod: podEnum, amount_usd: z.number().min(0) }),
+  fund_set_halt: z.object({ scope: z.enum(['fund', 'pod_a', 'pod_b']), on: z.boolean(), reason: z.string().min(1).max(200) }),
+} satisfies Record<ToolName, z.ZodType>
+
+const DESCRIPTIONS: Record<ToolName, string> = {
+  polymarket_list_markets: 'List active Polymarket Yes/No markets, highest volume first. Optional text filter on the question.',
+  polymarket_get_orderbook: 'Read the live order book for one outcome token: best bid, best ask, mid and the best 10 levels per side.',
+  polymarket_place_order: 'Buy or sell shares of one outcome token at the best live price. size_usd is the dollar size. Paper mode fills are simulated.',
+  pyth_pay_price_update: 'Pay the Pyth update fee in HBAR on Hedera testnet to post the HBAR/USD price. Booked as a cost.',
+  fund_get_positions: "Show a pod's cash and open positions.",
+  fund_get_scorecard: 'Show net P&L, return, drawdown, win rate, trades, costs and status for a pod or the whole fund.',
+  fund_set_allocation: 'Set how much of the fund bankroll a pod may use (CIO only).',
+  fund_set_halt: 'Stop one pod or the whole fund from buying, or clear a halt (CIO only).',
+}
+
+const reply = (payload: Record<string, unknown>) => ({
+  content: [{ type: 'text' as const, text: JSON.stringify(payload) }],
+  isError: payload.ok === false,
+})
+const failure = (code: string, message: string) => reply({ ok: false, error: { code, message } })
+
+export function createFundServer(deps: ServerDeps): Server {
+  const { config, ledger, polymarket, pyth, mirror } = deps
+  const mode = config.mode
+  const role = config.role
+  const allowed = new Set<ToolName>(toolsFor(role))
+
+  const record = async (e: Omit<NewEvent, 'role' | 'mode'>): Promise<LedgerEvent> => {
+    const event = ledger.append({ role, mode, ...e })
+    await mirror.mirror(event)
+    return event
+  }
+
+  async function marksFor(tokens: string[]): Promise<Marks> {
+    const marks: Marks = new Map()
+    await Promise.all(
+      [...new Set(tokens)].map(async (t) => {
+        try {
+          marks.set(t, (await polymarket.getOrderbook(t)).mid)
+        } catch {
+          marks.set(t, null)
+        }
+      }),
+    )
+    return marks
+  }
+
+  const openTokens = (books: ReturnType<typeof replay>) =>
+    (['pod_a', 'pod_b'] as Pod[]).flatMap((p) => books.pods[p].positions.map((x) => x.token_id))
+
+  async function settleOpenPositions(): Promise<void> {
+    const books = replay(ledger.readAll(), config)
+    const cache = new Map<string, Awaited<ReturnType<PolymarketClient['getSettlement']>>>()
+    for (const pod of ['pod_a', 'pod_b'] as Pod[]) {
+      for (const pos of books.pods[pod].positions) {
+        let s = cache.get(pos.market_id)
+        if (!s) {
+          try {
+            s = await polymarket.getSettlement(pos.market_id)
+          } catch {
+            continue
+          }
+          cache.set(pos.market_id, s)
+        }
+        if (!s.settled) continue
+        const won = s.winning_token_id === pos.token_id
+        const payout = won ? pos.shares : 0
+        const equity = podEquity(books.pods[pod], new Map()) - pos.shares * pos.avgPrice + payout
+        await record({ pod, type: 'fill', data: { kind: 'settlement', token_id: pos.token_id, market_id: pos.market_id, shares: pos.shares, payout_usd: payout, won, equity_usd: equity } })
+      }
+    }
+  }
+
+  async function writeStateChange(pod: Pod, before: string, equityAfter: number): Promise<void> {
+    const books = replay(ledger.readAll(), config)
+    const after = podStatus(books.pods[pod], equityAfter, books.fundHalted, config)
+    if (after !== before) {
+      const dd = drawdownPct(equityAfter, Math.max(books.pods[pod].peakEquityUsd, equityAfter))
+      await record({ pod, type: 'state_change', data: { status: after, previous: before, drawdown_pct: dd, equity_usd: equityAfter } })
+    }
+  }
+
+  const deny = async (tool: string, reason: string) => {
+    await record({ pod: ownPod(role), type: 'deny', data: { tool, reason } })
+    return failure('ROLE_DENIED', reason)
+  }
+
+  const veto = async (pod: Pod | null, reason: string, data: Record<string, unknown>) => {
+    await record({ pod, type: 'veto', data: { reason, ...data } })
+    return failure('VETOED', reason)
+  }
+
+  async function dispatch(name: ToolName, input: any) {
+    const ok = (extra: Record<string, unknown>) => reply({ ok: true, mode, ...extra })
+    switch (name) {
+      case 'polymarket_list_markets':
+        return ok({ markets: await polymarket.listMarkets({ query: input.query, limit: input.limit }) })
+
+      case 'polymarket_get_orderbook':
+        return ok({ ...(await polymarket.getOrderbook(input.token_id)) })
+
+      case 'polymarket_place_order': {
+        const pod = ownPod(role) as Pod
+        const book = await polymarket.getOrderbook(input.token_id)
+        const quote = quoteOrder(book, input.side, input.size_usd)
+        const books = replay(ledger.readAll(), config)
+        const b = books.pods[pod]
+        const held = b.positions.find((p) => p.token_id === input.token_id)
+        const marks = await marksFor(openTokens(books))
+        marks.set(input.token_id, book.mid)
+        const equity = podEquity(b, marks)
+        const statusBefore = podStatus(b, equity, books.fundHalted, config)
+        const risk = checkOrder(
+          {
+            side: input.side, sizeUsd: input.size_usd, shares: quote.shares, heldShares: held?.shares ?? 0, cashUsd: b.cashUsd,
+            allocationUsd: b.allocationUsd, equityUsd: equity, peakEquityUsd: Math.max(b.peakEquityUsd, equity), podHalted: b.halted, fundHalted: books.fundHalted,
+          },
+          config,
+        )
+        if (!risk.ok) return veto(pod, risk.reason, { token_id: input.token_id, side: input.side, size_usd: input.size_usd, rationale: input.rationale })
+        assertDepth(book, input.side, quote.shares)
+        const market = await polymarket.getMarketByToken(input.token_id)
+        const mark = book.mid ?? quote.price
+        const equityAfter = equity + (input.side === 'buy' ? quote.shares * mark - quote.costUsd : quote.costUsd - quote.shares * mark)
+        const fill = await record({
+          pod, type: 'fill',
+          data: { kind: 'prediction_trade', side: input.side, token_id: input.token_id, market_id: market.market_id, question: market.question, outcome: market.outcome, price: quote.price, shares: quote.shares, cost_usd: quote.costUsd, equity_usd: equityAfter, rationale: input.rationale },
+        })
+        let finalEquity = equityAfter
+        if (config.feeBps > 0) {
+          const fee = feeUsd(quote.costUsd, config.feeBps)
+          finalEquity = equityAfter - fee
+          await record({ pod, type: 'cost', data: { kind: 'fee', amount_usd: fee, equity_usd: finalEquity } })
+        }
+        await writeStateChange(pod, statusBefore, finalEquity)
+        return ok({ order_id: fill.id, status: 'filled', simulated: true, pod, token_id: input.token_id, side: input.side, price: quote.price, shares: quote.shares, cost_usd: quote.costUsd, filled_at: fill.ts })
+      }
+
+      case 'pyth_pay_price_update': {
+        const pod: Pod = 'pod_b'
+        const result = await pyth.payUpdate()
+        const books = replay(ledger.readAll(), config)
+        const equityAfter = podEquity(books.pods[pod], await marksFor(openTokens(books))) - result.cost_usd
+        await record({ pod, type: 'cost', data: { kind: 'oracle', amount_usd: result.cost_usd, tx_hash: result.tx_hash, fee_hbar: result.fee_hbar, price_usd: result.price_usd, equity_usd: equityAfter, rationale: input.rationale } })
+        return ok({ ...result })
+      }
+
+      case 'fund_get_positions': {
+        const pods: Pod[] = input.pod ? [input.pod] : role === 'tywin' ? ['pod_a', 'pod_b'] : [ownPod(role) as Pod]
+        for (const p of pods) if (!canSeePod(role, p)) return deny(name, `${role} may not see ${p}`)
+        const events = ledger.readAll()
+        const marks = await marksFor(openTokens(replay(events, config)))
+        return ok({ pods: buildPositions({ events, config, marks, pods }) })
+      }
+
+      case 'fund_get_scorecard': {
+        const scope: Pod | 'fund' = input.pod ?? (role === 'tywin' ? 'fund' : (ownPod(role) as Pod))
+        if (!canSeePod(role, scope)) return deny(name, `${role} may not see ${scope}`)
+        const events = ledger.readAll()
+        const marks = await marksFor(openTokens(replay(events, config)))
+        return ok({ ...buildScorecard({ events, config, marks, scope, asOf: new Date().toISOString() }) })
+      }
+
+      case 'fund_set_allocation': {
+        const pod = input.pod as Pod
+        if (input.amount_usd > config.fundBankrollUsd) return veto(pod, 'over bankroll', { amount_usd: input.amount_usd })
+        const books = replay(ledger.readAll(), config)
+        const other = books.pods[pod === 'pod_a' ? 'pod_b' : 'pod_a']
+        if (input.amount_usd + other.allocationUsd > config.fundBankrollUsd + 1e-9) return veto(pod, 'over bankroll', { amount_usd: input.amount_usd })
+        const b = books.pods[pod]
+        const delta = input.amount_usd - b.allocationUsd
+        if (b.cashUsd + delta < -1e-9) return veto(pod, 'cash tied up in positions', { amount_usd: input.amount_usd })
+        const equityAfter = podEquity(b, await marksFor(b.positions.map((p) => p.token_id))) + delta
+        await record({ pod, type: 'allocation', data: { amount_usd: input.amount_usd, previous_usd: b.allocationUsd, equity_usd: equityAfter } })
+        return ok({ pod, allocation_usd: input.amount_usd, cash_usd: b.cashUsd + delta })
+      }
+
+      case 'fund_set_halt': {
+        const data: Record<string, unknown> = { scope: input.scope, on: input.on, reason: input.reason }
+        if (!input.on) {
+          const books = replay(ledger.readAll(), config)
+          const marks = await marksFor(openTokens(books))
+          data.equity_usd_by_pod = { pod_a: podEquity(books.pods.pod_a, marks), pod_b: podEquity(books.pods.pod_b, marks) }
+        }
+        await record({ pod: null, type: 'halt', data })
+        return ok({ scope: input.scope, halted: input.on })
+      }
+    }
+  }
+
+  const server = new Server({ name: `ai-pod-fund-${mode}`, version: '0.1.0' }, { capabilities: { tools: {} } })
+
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: toolsFor(role).map((name) => ({
+      name,
+      description: DESCRIPTIONS[name],
+      inputSchema: z.toJSONSchema(SCHEMAS[name], { io: 'input' }) as { type: 'object'; [k: string]: unknown },
+    })),
+  }))
+
+  server.setRequestHandler(CallToolRequestSchema, async (req) => {
+    const name = req.params.name as ToolName
+    try {
+      if (!allowed.has(name)) return await deny(String(name), `${role} may not call ${String(name)}`)
+      const parsed = SCHEMAS[name].safeParse(req.params.arguments ?? {})
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0]
+        return failure('BAD_INPUT', `${issue?.path.join('.') || 'input'}: ${issue?.message ?? 'invalid'}`)
+      }
+      await settleOpenPositions()
+      return await dispatch(name, parsed.data)
+    } catch (err) {
+      if (err instanceof ToolError) return failure(err.code, err.message)
+      return failure('UPSTREAM_ERROR', `unexpected error: ${(err as Error).message}`)
+    }
+  })
+
+  return server
+}
+
+async function main(): Promise<void> {
+  try {
+    process.loadEnvFile('.env')
+  } catch {
+    // no .env file: settings come from the environment
+  }
+  let config: Config
+  try {
+    config = loadConfig(process.env)
+  } catch (err) {
+    if (err instanceof ConfigError) {
+      process.stderr.write(`${err.message}\n`)
+      process.exit(1)
+    }
+    throw err
+  }
+  const server = createFundServer({
+    config,
+    ledger: new Ledger(config.ledgerPath),
+    polymarket: new PolymarketClient(),
+    pyth: new PythClient(config, { apiKey: config.pythApiKey, accountId: config.hedera?.accountId, privateKey: config.hedera?.privateKey }),
+    mirror: createHcsMirror(config.hedera),
+  })
+  await server.connect(new StdioServerTransport())
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    process.stderr.write(`${String(err?.message ?? err)}\n`)
+    process.exit(1)
+  })
+}
