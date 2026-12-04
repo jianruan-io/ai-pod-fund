@@ -71,7 +71,6 @@ ROLE=sherlock MODE=paper pnpm start     # one MCP server over stdio
 pnpm test:unit          # each module on its own
 pnpm test:integration   # whole server, real temporary ledger file
 pnpm test:e2e           # real server process, real public Polymarket data
-pnpm test:proof         # Playwright video and screenshots (e2e/proof/)
 ROLE=sherlock pnpm inspect   # MCP Inspector in the browser: click each tool and see the result
 bash e2e/agent-smoke.sh # a real Claude agent calls the tools
 pnpm check:live         # every tool against real services; needs the keys below
