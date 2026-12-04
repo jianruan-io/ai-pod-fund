@@ -8,3 +8,6 @@ dist/
 # sprint skill: spec and test plan live in the worktree, never committed
 specs/
 .claude/settings.local.json
+data/
+e2e/proof/
+test-results/

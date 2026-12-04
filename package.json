@@ -1,0 +1,32 @@
+{
+  "name": "ai-pod-fund",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "tsx src/server.ts",
+    "test": "pnpm test:unit && pnpm test:integration && pnpm test:e2e",
+    "test:unit": "vitest run src/__tests__/unit",
+    "test:integration": "vitest run src/__tests__/integration",
+    "test:e2e": "pnpm build && vitest run e2e",
+    "test:proof": "pnpm build && playwright test e2e/proof.spec.ts",
+    "check:live": "pnpm build && tsx scripts/check-live.ts",
+    "worktree": "bash scripts/new-worktree.sh"
+  },
+  "dependencies": {
+    "@hiero-ledger/sdk": "^2.91.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "ethers": "^6.17.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@golevelup/ts-vitest": "^4.0.1",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}
