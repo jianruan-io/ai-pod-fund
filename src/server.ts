@@ -19,6 +19,7 @@ import { PythClient } from './venues/pyth.js'
 import { createHederaSaucerExecutor, SaucerSwapClient } from './venues/saucerswap.js'
 import { checkOrder, drawdownPct } from './risk.js'
 import { canSeePod, ownPod, toolsFor } from './roles.js'
+import { buildResults } from './results.js'
 import { buildPositions, buildScorecard, podEquity, podStatus, type Marks } from './scorecard.js'
 import type { LedgerEvent, MarketSummary, NewEvent, Pod, ToolName } from './types.js'
 import { nextLink, type Sha256 } from './core/chain.js'
@@ -75,6 +76,14 @@ const SCHEMAS = {
   pyth_pay_price_update: z.object({ rationale: z.string().max(500).optional() }),
   fund_get_positions: z.object({ pod: podEnum.optional() }),
   fund_get_scorecard: z.object({ pod: z.enum(['pod_a', 'pod_b', 'fund']).optional() }),
+  fund_get_results: z.object({ pod: podEnum.optional(), limit: z.number().int().min(1).max(30).optional() }),
+  fund_record_reflection: z.object({
+    ref: z.string().min(1).max(100),
+    expected: z.string().min(10).max(300),
+    happened: z.string().min(10).max(300),
+    why: z.string().min(20).max(400),
+    next_time: z.string().min(20).max(300),
+  }),
   fund_set_allocation: z.object({ pod: podEnum, amount_usd: z.number().min(0) }),
   fund_set_halt: z.object({ scope: z.enum(['fund', 'pod_a', 'pod_b']), on: z.boolean(), reason: z.string().min(1).max(200) }),
   fund_book_overhead: z.object({ amount_usd: z.number().positive().max(10000), source: z.string().min(1).max(100), note: z.string().max(300).optional() }),
@@ -90,6 +99,8 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   saucerswap_remove_liquidity: 'Remove liquidity from the SaucerSwap USDC/HBAR pool by burning lp_tokens. Sends a real Hedera transaction.',
   pyth_pay_price_update: 'Pay the Pyth update fee in HBAR on Hedera testnet to post the HBAR/USD price. Booked as a cost.',
   fund_get_positions: "Show a pod's cash and open positions.",
+  fund_record_reflection: "Write a short reflection on ONE finished trade (a settled bet, or a liquidity exit), using its `ref` from fund_get_results `needs_reflection`. Say what you expected, what really happened, WHY it went that way (name the cause: the price move, the time left, the price you paid, a wrong assumption), and what you will do differently next time. It is posted on the public record and shown back to you in fund_get_results, so be honest: a loss with a clear reason is more useful than a vague win.",
+  fund_get_results: "Your feedback loop: how your past trades turned out. Shows wins and losses, net profit, win rate by the price you paid, your stated confidence against what really happened, recent trades, liquidity added and removed with gas, and plain-English lessons computed from those numbers. Read it BEFORE choosing a new trade, and change what you do when the lessons say a price range or habit is losing. Your own pod only (Tywin may read both).",
   fund_get_scorecard: 'Show net P&L, return, drawdown, win rate, trades, costs and status for a pod or the whole fund.',
   fund_set_allocation: 'Set how much of the fund bankroll a pod may use (CIO only).',
   fund_set_halt: 'Stop one pod or the whole fund from buying, or clear a halt (CIO only).',
@@ -453,6 +464,22 @@ export function createFundServer(deps: ServerDeps): Server {
               }))
             : undefined
         return ok({ pods: buildPositions({ events, config, marks, pods }), ...(wallets ? { wallets } : {}) })
+      }
+
+      case 'fund_get_results': {
+        const pods: Pod[] = input.pod ? [input.pod] : role === 'tywin' ? ['pod_a', 'pod_b'] : [ownPod(role) as Pod]
+        for (const p of pods) if (!canSeePod(role, p)) return deny(name, `${role} may not see ${p}`)
+        const events = bookEvents()
+        return ok({ pods: pods.map((p) => buildResults(events, p, input.limit ?? 10)) })
+      }
+
+      case 'fund_record_reflection': {
+        const pod = ownPod(role) as Pod
+        const view = buildResults(bookEvents(), pod, 30)
+        if (!view.needs_reflection.includes(input.ref)) return failure('BAD_INPUT', 'that ref is not a finished trade of yours without a reflection; use a ref from needs_reflection in fund_get_results')
+        const won = view.recent_trades.find((t) => t.ref === input.ref)?.status
+        await record({ pod, type: 'state_change', data: { kind: 'reflection', ref: input.ref, expected: input.expected, happened: input.happened, why: input.why, next_time: input.next_time, ...(won && won !== 'open' ? { outcome: won } : {}) } })
+        return ok({ recorded: true, remaining_to_reflect: view.needs_reflection.length - 1 })
       }
 
       case 'fund_get_scorecard': {

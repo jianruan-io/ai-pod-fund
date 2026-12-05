@@ -55,7 +55,7 @@ describe('fund MCP end to end', () => {
   })
 
   it('lists exactly the tools of each role', async () => {
-    const expected: Record<string, number> = { tywin: 6, sherlock: 6, mike: 6 }
+    const expected: Record<string, number> = { tywin: 7, sherlock: 8, mike: 8 }
     for (const role of Object.keys(expected)) {
       const client = await start(role)
       expect((await client.listTools()).tools).toHaveLength(expected[role]!)
