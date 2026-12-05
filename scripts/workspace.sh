@@ -25,7 +25,7 @@ make() {
              -e 's#ai-pod-fund-test#ai-pod-fund-live#g' -e 's#workspaces/test/#workspaces/live/#g' -e 's#ai-pod-fund-paper#ai-pod-fund-live#g'
              -e 's#^human_gate:.*#human_gate: real money; the fund checks confidence, size and deadline on every order#'
              -e 's#paper trades on Polymarket#real orders on Polymarket#' -e 's#on Hedera testnet#on Hedera mainnet#' -e 's#workflows/tick.yaml#workflows/tick-live.yaml#'
-             -e 's#[$]1,000 of paper capital#$5 of real capital#')
+             -e 's#[$]1,000 of paper capital#real capital#')
     { sed "${to_live[@]}" "$src/AGENTS.md"; printf '\nRead agents/LIVE_RULES.md (linked here as LIVE_RULES.md) before acting. It wins over anything above that says paper or testnet.\n'; } > "$ws/AGENTS.md"
     sed "${to_live[@]}" "$root/agents/AGENTS.md" > "$ws/FUND_RULES.md"
     cp "$root/agents/LIVE_RULES.md" "$ws/LIVE_RULES.md"

@@ -75,8 +75,8 @@ export function loadConfig(env: Env): Config {
     }
     live = {
       deadlineIso,
-      maxTotalUsd: num(env, 'LIVE_MAX_TOTAL_USD', 10),
-      maxOrderUsd: num(env, 'LIVE_MAX_ORDER_USD', 2),
+      maxTotalUsd: num(env, 'LIVE_MAX_TOTAL_USD', 18),
+      maxOrderUsd: num(env, 'LIVE_MAX_ORDER_USD', 5),
       minConfidence: num(env, 'LIVE_MIN_CONFIDENCE', 0.8),
       unwindHours: num(env, 'LIVE_UNWIND_HOURS', 3),
       settleBufferHours: num(env, 'LIVE_SETTLE_BUFFER_HOURS', 6),
@@ -90,11 +90,11 @@ export function loadConfig(env: Env): Config {
   return {
     role,
     mode,
-    fundBankrollUsd: num(env, 'FUND_BANKROLL_USD', isLive ? 10 : 2000),
-    podStartUsd: { pod_a: num(env, 'POD_A_START_USD', isLive ? 5 : 1000), pod_b: num(env, 'POD_B_START_USD', isLive ? 5 : 1000) },
+    fundBankrollUsd: num(env, 'FUND_BANKROLL_USD', isLive ? 22 : 2000),
+    podStartUsd: { pod_a: num(env, 'POD_A_START_USD', isLive ? 14 : 1000), pod_b: num(env, 'POD_B_START_USD', isLive ? 8 : 1000) },
     halveAtPct: num(env, 'HALVE_AT_PCT', 5),
     haltAtPct: num(env, 'HALT_AT_PCT', 7.5),
-    orderCapPct: num(env, 'ORDER_CAP_PCT', isLive ? 40 : 10),
+    orderCapPct: num(env, 'ORDER_CAP_PCT', isLive ? 50 : 10),
     feeBps: num(env, 'FEE_BPS', 0),
     ledgerPath: env.LEDGER_PATH || `data/${mode}.jsonl`,
     hermesUrl: env.HERMES_URL || 'https://hermes.pyth.network',

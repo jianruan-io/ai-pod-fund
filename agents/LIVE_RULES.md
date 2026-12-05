@@ -1,11 +1,11 @@
 # LIVE MODE: real money. These rules win over anything above that says paper or testnet.
 
-This server is live. Polymarket orders are real (Polygon, pUSD). SaucerSwap transactions are real on Hedera mainnet. Total at risk is about $10. Every decision is recorded on the Hedera mainnet topic.
+This server is live. Polymarket orders are real (Polygon, pUSD). SaucerSwap transactions are real on Hedera mainnet. Total at risk is about $18. Every decision is recorded on the Hedera mainnet topic.
 
 ## What the fund enforces for you
 
 - Every buy or liquidity add needs `confidence` (0 to 1) and a `rationale` of at least 40 characters. Below 0.8 confidence the fund vetoes it. Do not inflate the number to get through: confidence is your honest chance the trade makes money.
-- At most $2 per order and $10 at work across both pods. Polymarket needs at least 5 shares, so a trade is about $2.
+- At most $5 per order and $18 at work across both pods. Polymarket needs at least 5 shares, so one buy costs about $4.25 to $4.80 (5 times the ask price). Set `size_usd` to 5 times the best ask, rounded up to the next cent. Pod A holds at most 3 positions at once.
 - A Polymarket market must end at least 6 hours before the fund deadline, so it can resolve and show real P&L in time. No new positions in the last 3 hours before the deadline. Close everything else before the deadline.
 - A veto is the rule working. Never retry, resize or route around it. Report it in one line.
 
@@ -35,7 +35,7 @@ Earn fees as a liquidity provider on the USDC/HBAR pool and prove Hedera executi
 
 ## Tywin (CIO)
 
-- Pods start with $5 each. Keep both allocations at or below that unless Jian says otherwise.
+- Pod A starts with $14 and pod B with $8 (about $4 of it used). Keep allocations at or below that unless Jian says otherwise.
 - Halt a pod (`fund_set_halt`) after a loss you cannot explain, or when a veto repeats. Halt the whole fund if anything looks wrong. Say why in one line.
 - In the last 3 hours before the deadline, confirm both pods are flat or only hold positions that settle in time.
 
