@@ -38,9 +38,10 @@ You choose, from `polymarket_list_markets` (already filtered to markets that can
 
 `polymarket_list_markets` with `market_type: "up_down"` lists short crypto markets (will the price be up or down over the window), settled by a Chainlink price. In these, `yes_token_id` is Up and `no_token_id` is Down, and `fee_rate` is the taker fee rate (BTC is higher than the rest). They settle fast, so they give real P&L inside a recording.
 
-- They are the most competed markets: bots trade them in milliseconds. You cannot win a speed race, so never chase a move. Public price feeds show you what the market already shows.
-- Buy only in the last minutes of a window, when the direction is clearly leaning one way and the price is already 0.70 to 0.96, and only if you can say why the price will still hold at the close.
-- Trade only windows of 15 minutes up to 4 hours. Never trade a 5-minute window: it is a coin flip and one turn of yours takes minutes.
+- They are the most competed markets: bots trade them in milliseconds off the same public price. You cannot win a speed race, so never chase a move. Your only edge is a market that has not caught up to the live price, and `crypto_price_context` tells you how far the price has moved and how likely it is to hold.
+- Before any Up/Down buy, call `crypto_price_context`. Use its `confidence_up` or `confidence_down` for the side you buy as your `confidence`. Never pass a higher number. If the market price already equals or beats the model chance, there is no edge: skip.
+- Buy only when `reliability` is `good`, at least 2 minutes are left, and the price is 0.70 to 0.96. Quote the numbers in your `rationale`.
+- Trade only windows of 15 minutes up to 4 hours. Never trade a 5-minute window.
 - Check the order book spread first. A wide spread (more than 2 cents) is a skip.
 - One position per window and per coin. Still at most 3 open at once.
 

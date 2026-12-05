@@ -1,3 +1,4 @@
+import { assetFromQuestion, windowStartIso } from '../updown.js'
 import { ToolError } from '../errors.js'
 import type { MarketSummary, Orderbook } from '../types.js'
 
@@ -5,6 +6,13 @@ const GAMMA = 'https://gamma-api.polymarket.com'
 const CLOB = 'https://clob.polymarket.com'
 
 const PAGE_SIZE = 100
+
+/** The coin and window start of an Up/Down market, so a price-context lookup needs no guessing. */
+function upDownFields(question: string, endDate: unknown): { asset?: string; window_start?: string } {
+  const asset = assetFromQuestion(question)
+  const start = windowStartIso(typeof endDate === 'string' ? endDate : null, question)
+  return { ...(asset ? { asset } : {}), ...(start ? { window_start: start } : {}) }
+}
 const MAX_WINDOW_PAGES = 8
 
 type Fetch = typeof fetch
@@ -73,7 +81,7 @@ export class PolymarketClient {
           yes_price: Number(prices[0]),
           tick_size: Number(m.orderPriceMinTickSize),
           min_order_shares: Number(m.orderMinSize),
-          ...(isUpDown ? { kind: 'up_down' as const, outcome_labels: ['Up', 'Down'] as [string, string], fee_rate: Number(m.feeSchedule?.rate ?? 0) } : {}),
+          ...(isUpDown ? { kind: 'up_down' as const, outcome_labels: ['Up', 'Down'] as [string, string], fee_rate: Number(m.feeSchedule?.rate ?? 0), ...upDownFields(String(m.question), m.endDate) } : {}),
         }
         // the caller's own filter runs before the limit counts, so junk that ends soonest cannot crowd out the markets worth trading
         if (args.accept && !args.accept(summary)) continue

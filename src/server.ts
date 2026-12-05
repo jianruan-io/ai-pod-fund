@@ -9,6 +9,9 @@ import { createHcsMirror, type HcsMirror } from './hcs.js'
 import { Ledger, replay } from './ledger.js'
 import { assertDepth, feeUsd, quoteOrder } from './paper-broker.js'
 import { PolymarketClient } from './venues/polymarket.js'
+import { CryptoPriceClient } from './venues/crypto-price.js'
+import { upDownOdds } from './updown-model.js'
+import { CRYPTO_ASSETS, updownWindowMinutes } from './updown.js'
 import { createPolymarketLive, type PolymarketLive } from './venues/polymarket-live.js'
 import { checkBalanceFloor, checkLiveGate } from './live.js'
 import { hederaBalanceUsd, polymarketBalanceUsd } from './balances.js'
@@ -34,15 +37,12 @@ export interface ServerDeps {
   /** real wallet balances in dollars, read from the chains; live mode refuses to trade without them */
   balances?: { polymarketUsd(): Promise<number>; hederaUsd(): Promise<number> }
   sha256?: Sha256
+  /** live crypto prices for crypto_price_context; defaults to Coinbase's public feed */
+  cryptoPrice?: CryptoPriceClient
+  now?: () => number
 }
 
-/** Minutes covered by an Up/Down question such as "Bitcoin Up or Down - December 5, 1:50PM-1:55PM ET"; null when it has no time range. */
-export function updownWindowMinutes(question: string): number | null {
-  const m = /(\d{1,2}):(\d{2})\s?(AM|PM)\s?-\s?(\d{1,2}):(\d{2})\s?(AM|PM)/i.exec(question)
-  if (!m) return null
-  const mins = (h: string, mm: string, ap: string) => ((Number(h) % 12) + (ap.toUpperCase() === 'PM' ? 12 : 0)) * 60 + Number(mm)
-  return (mins(m[4]!, m[5]!, m[6]!) - mins(m[1]!, m[2]!, m[3]!) + 1440) % 1440
-}
+export { updownWindowMinutes }
 
 const podEnum = z.enum(['pod_a', 'pod_b'])
 const SCHEMAS = {
@@ -51,6 +51,11 @@ const SCHEMAS = {
     limit: z.number().int().min(1).max(20).default(10),
     ending_within_hours: z.number().int().min(1).max(168).optional(),
     market_type: z.enum(['yes_no', 'up_down']).default('yes_no'),
+  }),
+  crypto_price_context: z.object({
+    asset: z.enum(CRYPTO_ASSETS as [string, ...string[]]),
+    window_start: z.string().min(10).max(40),
+    window_end: z.string().min(10).max(40),
   }),
   polymarket_get_orderbook: z.object({ token_id: z.string().regex(/^\d{1,100}$/, 'digits only, 1 to 100 characters') }),
   polymarket_place_order: z.object({
@@ -73,6 +78,7 @@ const SCHEMAS = {
 
 const DESCRIPTIONS: Record<ToolName, string> = {
   polymarket_list_markets: 'List active Polymarket Yes/No markets, highest volume first. Optional text filter on the question. Set ending_within_hours (1 to 168) to list only markets that end in that window, soonest first. Set market_type to up_down for the short crypto Up or Down markets (5 minutes to 1 hour, settled by a Chainlink price): then yes_token_id is Up and no_token_id is Down, and fee_rate is the taker fee rate.',
+  crypto_price_context: 'For one short crypto Up/Down market, read the live coin price, the price at the start of its window, the minutes left and the recent volatility, and get the model chance that it ends Up or Down plus the number to pass as `confidence`. Use the `asset` and `window_start` fields from polymarket_list_markets and the market end_date as window_end. Read-only and free.',
   polymarket_get_orderbook: 'Read the live order book for one outcome token: best bid, best ask, mid and the best 10 levels per side.',
   polymarket_place_order: 'Buy or sell shares of one outcome token at the best live price. size_usd is the dollar size. Paper mode fills are simulated. In live mode this spends real money: you must pass confidence (0 to 1, your honest probability the trade wins) and a rationale of at least 40 characters, and the market must resolve before the fund deadline.',
   saucerswap_get_pool_state: 'Read the SaucerSwap USDC/HBAR pool: reserves, LP supply, HBAR price and the value of one LP token in USD.',
@@ -100,6 +106,7 @@ export function createFundServer(deps: ServerDeps): Server {
   const allowed = new Set<ToolName>(toolsFor(role))
 
   const sha256 = deps.sha256 ?? sha256Node
+  const cryptoPrice = deps.cryptoPrice ?? new CryptoPriceClient()
 
   // The topic is the truth. Every event is posted and confirmed before it is cached, so no action
   // runs on an event the chain does not have. One at a time, so counters never repeat.
@@ -257,6 +264,24 @@ export function createFundServer(deps: ServerDeps): Server {
           return ok({ ...liveInfo, markets })
         }
         return ok({ markets: await polymarket.listMarkets({ query: input.query, limit: input.limit, endingWithinHours: input.ending_within_hours, kind: input.market_type }) })
+      }
+
+      case 'crypto_price_context': {
+        const clock = deps.now ?? Date.now
+        const start = Date.parse(input.window_start)
+        const end = Date.parse(input.window_end)
+        if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return failure('BAD_INPUT', 'window_start and window_end must be ISO times, start before end')
+        const nowMs = clock()
+        if (nowMs >= end) return failure('BAD_INPUT', 'this window has already ended')
+        const asset = input.asset as (typeof CRYPTO_ASSETS)[number]
+        const spot = await cryptoPrice.spot(asset)
+        const header = { asset, window_start: input.window_start, window_end: input.window_end, seconds_left: Math.round((end - nowMs) / 1000), source: `Coinbase ${asset}-USD` }
+        if (nowMs < start) return ok({ ...header, spot, note: 'the window has not started, so there is no start price yet: treat it as 50 / 50' })
+        const candles = await cryptoPrice.candles(asset, start - 75 * 60_000, nowMs)
+        const first = candles.find((c) => c.t * 1000 >= start - 30_000)
+        if (!first || first.t * 1000 - start > 60_000) return failure('UPSTREAM_ERROR', 'no price candle at the start of the window yet')
+        const done = candles.filter((c) => c.t * 1000 + 60_000 <= nowMs).slice(-60)
+        return ok({ ...header, ...upDownOdds({ spot, startPrice: first.open, secondsLeft: (end - nowMs) / 1000, closes: done.map((c) => c.close) }) })
       }
 
       case 'polymarket_get_orderbook':

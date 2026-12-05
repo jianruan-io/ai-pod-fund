@@ -10,9 +10,9 @@ describe('roles', () => {
       )
     })
 
-    it('gives sherlock exactly the Polymarket trading tools', () => {
+    it('gives sherlock exactly the Polymarket trading tools plus the crypto price tool', () => {
       expect([...toolsFor('sherlock')].sort()).toEqual(
-        ['fund_get_positions', 'fund_get_scorecard', 'polymarket_get_orderbook', 'polymarket_list_markets', 'polymarket_place_order'].sort(),
+        ['crypto_price_context', 'fund_get_positions', 'fund_get_scorecard', 'polymarket_get_orderbook', 'polymarket_list_markets', 'polymarket_place_order'].sort(),
       )
     })
 
