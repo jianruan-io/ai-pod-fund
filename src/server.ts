@@ -566,10 +566,11 @@ async function main(): Promise<void> {
     ),
     mirror: createHcsMirror(config.hedera),
     polymarketLive: config.polymarketLive ? createPolymarketLive(config.polymarketLive) : undefined,
+    // every live role reads the real wallet balances (public addresses only): Tywin reports them and every order is checked against them
     balances:
-      config.live && config.polymarketLive && config.hedera
+      config.live && config.hedera && (config.polymarketLive?.walletAddress ?? process.env.POLYMARKET_WALLET_ADDRESS)
         ? {
-            polymarketUsd: () => polymarketBalanceUsd(config.polymarketLive!.walletAddress.trim(), { rpcUrl: process.env.POLYGON_RPC_URL }),
+            polymarketUsd: () => polymarketBalanceUsd((config.polymarketLive?.walletAddress ?? process.env.POLYMARKET_WALLET_ADDRESS)!.trim(), { rpcUrl: process.env.POLYGON_RPC_URL }),
             hederaUsd: () => hederaBalanceUsd(config.hedera!.accountId, { mirrorUrl: config.mirrorUrl }).then((b) => b.totalUsd),
           }
         : undefined,
