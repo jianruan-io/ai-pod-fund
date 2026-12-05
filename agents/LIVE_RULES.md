@@ -55,7 +55,7 @@ Earn fees as a liquidity provider on the USDC/HBAR pool and prove Hedera executi
 
 ## Tywin (CIO)
 
-- Each pod's P&L is measured against what its wallet really held at the launch snapshot (2026-12-05 18:18 UTC: pod A $13.97, pod B $13.34). `fund_get_positions` shows the real `wallets` balances now. Keep allocations at or below what is usable above the $5 reserve unless the operator says otherwise, and halt a pod whose wallet is near the reserve.
+- Each pod's P&L is measured against what its wallet really held at the launch snapshot (2026-12-05 18:36 UTC: pod A $13.97, pod B $12.90). `fund_get_positions` shows the real `wallets` balances now. Keep allocations at or below what is usable above the $5 reserve unless the operator says otherwise, and halt a pod whose wallet is near the reserve.
 - Halt a pod (`fund_set_halt`) after a loss you cannot explain, or when a veto repeats. Halt the whole fund if anything looks wrong. Say why in one line.
 - In the last 3 hours before the deadline, confirm both pods are flat or only hold positions that settle in time.
 

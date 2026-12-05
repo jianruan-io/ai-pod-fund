@@ -16,7 +16,7 @@ export interface HederaSettings {
  * with `pnpm live:balances`. P&L is measured against these numbers. The $5 reserve is a spending limit,
  * not part of the baseline. Pod B holds HBAR, so its dollar value moves with the HBAR price.
  */
-export const LIVE_START = { at: '2026-12-05T18:18:50Z', pod_a: 13.97, pod_b: 13.34 } as const
+export const LIVE_START = { at: '2026-12-05T18:36:00Z', pod_a: 13.97, pod_b: 12.9 } as const
 
 export interface SaucerSettings {
   apiUrl: string
