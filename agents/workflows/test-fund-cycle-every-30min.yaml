@@ -16,7 +16,7 @@ steps:
   - id: mike_manages_the_testnet_pool_position
     name: "Step 2 - Mike: read the testnet pool, then add, hold or remove liquidity"
     action: send_message
-    text: "@Mike - PM cycle step 2 of 3 (SaucerSwap pod, testnet): read the pool, then add, hold or remove liquidity. Say why."
+    text: "@Mike - PM cycle step 2 of 3 (SaucerSwap pod, testnet): read the pool, then add, hold or remove liquidity. Say why. Reply ONLY in the fixed tagged format from FUND_RULES.md (heading line, then **[Field]** bullets)."
   - id: tywin_reviews_and_posts_the_summary
     name: "Step 3 - Tywin: read both pods, adjust allocations or halts if needed, post the fund summary"
     action: send_message
