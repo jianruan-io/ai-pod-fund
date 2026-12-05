@@ -99,8 +99,6 @@ if (!execute) {
   process.exit(0)
 }
 
-console.log('Placing in 5 seconds. Press Ctrl+C now to cancel.')
-await new Promise((r) => setTimeout(r, 5000))
 await client.setupTradingApprovals()
 const response = await client.placeMarketOrder({ assetId, side: OrderSide.BUY, amount: amount.toFixed(2) })
 if (!response.ok) {
@@ -108,6 +106,15 @@ if (!response.ok) {
   process.exit(1)
 }
 console.log(`order id: ${response.orderId}`)
+// Polymarket's own numbers for this order, not a pre-trade quote. For a buy: making = collateral spent, taking = shares received.
+const spent = Number(response.makingAmount)
+const shares = Number(response.takingAmount)
+console.log('')
+console.log('=============== FILL (from Polymarket) ===============')
+console.log(`status : ${response.status}`)
+console.log(shares > 0 ? `bought : ${shares} ${picked.label.toUpperCase()} shares for $${spent}  =>  average price ${(spent / shares).toFixed(4)} per share` : 'bought : nothing matched at placement (no fill yet)')
+console.log('======================================================')
+console.log('')
 
 const hashes = await client.waitForOrderFillSettlement(response)
 for (const h of hashes) console.log(`settled: https://polygonscan.com/tx/${h}`)
