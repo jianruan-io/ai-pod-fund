@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { checkLiveGate, type LiveOrder, type LiveSettings } from '../../live.js'
+import { checkBalanceFloor, checkLiveGate, type LiveOrder, type LiveSettings } from '../../live.js'
 
-const live: LiveSettings = { deadlineIso: '2026-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, settleBufferHours: 6, minEdge: 0.03, minEntryPrice: 0.85, maxEntryPrice: 0.96, minRationaleChars: 40 }
+const live: LiveSettings = { deadlineIso: '2026-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, settleBufferHours: 6, minEdge: 0.03, minEntryPrice: 0.85, maxEntryPrice: 0.96, minRationaleChars: 40, minBalanceUsd: 5 }
 const base: LiveOrder = {
   kind: 'buy', sizeUsd: 2, confidence: 0.95, rationale: 'The market ends today and the price has not caught up with the news.',
   exposureUsd: 0, entryPrice: 0.9, heldShares: 0, marketEndIso: '2026-12-06T10:00:00Z', now: new Date('2026-12-05T10:00:00Z'),
@@ -33,5 +33,23 @@ describe('live gate', () => {
   it('does not need a market end for liquidity, but still needs confidence', () => {
     expect(checkLiveGate({ ...base, kind: 'lp_add', marketEndIso: undefined }, live)).toEqual({ ok: true })
     expect(checkLiveGate({ ...base, kind: 'lp_add', confidence: 0.5 }, live).ok).toBe(false)
+  })
+})
+
+describe('checkBalanceFloor', () => {
+  const base = { sizeUsd: 1, minBalanceUsd: 5, wallet: 'wallet' }
+  it('allows an order that leaves the wallet above the reserve', () => {
+    expect(checkBalanceFloor({ ...base, balanceUsd: 10 })).toEqual({ ok: true })
+  })
+  it('refuses an order that would drop the wallet under the reserve, with the usable amount', () => {
+    const r = checkBalanceFloor({ ...base, balanceUsd: 5.5 })
+    expect(r.ok).toBe(false)
+    expect(r.ok === false && r.reason).toMatch(/at most \$0\.50 is usable/)
+  })
+  it('counts a fee margin on the order', () => {
+    expect(checkBalanceFloor({ ...base, sizeUsd: 4, balanceUsd: 9.1 }).ok).toBe(false)
+  })
+  it('fails closed when the balance is unknown', () => {
+    expect(checkBalanceFloor({ ...base, balanceUsd: null }).ok).toBe(false)
   })
 })

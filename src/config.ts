@@ -11,6 +11,13 @@ export interface HederaSettings {
   topicId: string
 }
 
+/**
+ * The live fund's starting point: what each pod's wallet really held at this moment, read from the chains
+ * with `pnpm live:balances`. P&L is measured against these numbers. The $5 reserve is a spending limit,
+ * not part of the baseline. Pod B holds HBAR, so its dollar value moves with the HBAR price.
+ */
+export const LIVE_START = { at: '2026-12-05T18:18:50Z', pod_a: 13.97, pod_b: 13.34 } as const
+
 export interface SaucerSettings {
   apiUrl: string
   poolContractId: string
@@ -84,6 +91,7 @@ export function loadConfig(env: Env): Config {
       minEntryPrice: num(env, 'LIVE_MIN_ENTRY_PRICE', 0.85),
       maxEntryPrice: num(env, 'LIVE_MAX_ENTRY_PRICE', 0.96),
       minRationaleChars: num(env, 'LIVE_MIN_RATIONALE_CHARS', 40),
+      minBalanceUsd: num(env, 'LIVE_MIN_BALANCE_USD', 5),
     }
     if (role === 'sherlock') polymarketLive = { privateKey: env.POLYMARKET_PRIVATE_KEY as string, walletAddress: env.POLYMARKET_WALLET_ADDRESS as string }
   }
@@ -91,7 +99,7 @@ export function loadConfig(env: Env): Config {
     role,
     mode,
     fundBankrollUsd: num(env, 'FUND_BANKROLL_USD', isLive ? 22 : 2000),
-    podStartUsd: { pod_a: num(env, 'POD_A_START_USD', isLive ? 14 : 1000), pod_b: num(env, 'POD_B_START_USD', isLive ? 8 : 1000) },
+    podStartUsd: { pod_a: num(env, 'POD_A_START_USD', isLive ? LIVE_START.pod_a : 1000), pod_b: num(env, 'POD_B_START_USD', isLive ? LIVE_START.pod_b : 1000) },
     halveAtPct: num(env, 'HALVE_AT_PCT', 5),
     haltAtPct: num(env, 'HALT_AT_PCT', 7.5),
     orderCapPct: num(env, 'ORDER_CAP_PCT', isLive ? 50 : 10),

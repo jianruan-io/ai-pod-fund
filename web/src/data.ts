@@ -50,6 +50,8 @@ export interface BooksView {
 }
 
 export interface LoadArgs {
+  /** starting dollars per pod; the live fund starts each pod at what its wallet holds above the reserve */
+  podStartUsd?: { pod_a: number; pod_b: number }
   mirrorUrl: string
   topicId: string
   network: Network
@@ -117,8 +119,8 @@ function amount(e: LedgerEvent): number | null {
   return null
 }
 
-export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256 }: LoadArgs): Promise<BooksView> {
-  const config = loadConfig({ ROLE: 'tywin', MODE: 'paper' })
+export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256, podStartUsd }: LoadArgs): Promise<BooksView> {
+  const config = loadConfig({ ROLE: 'tywin', MODE: 'paper', ...(podStartUsd ? { POD_A_START_USD: String(podStartUsd.pod_a), POD_B_START_USD: String(podStartUsd.pod_b) } : {}) })
   const messages = await fetchTopicMessages(mirrorUrl, topicId, fetchFn)
   const verify = await verifyChains(messages.map((m) => m.text), sha256)
 

@@ -27,7 +27,8 @@
     "check:onchain": "tsx scripts/check-onchain.ts",
     "worktree": "bash scripts/new-worktree.sh",
     "polymarket:env": "op inject -i .env.polymarket.example -o .env.polymarket --force",
-    "polymarket:test": "tsx scripts/polymarket-test.ts"
+    "polymarket:test": "tsx scripts/polymarket-test.ts",
+    "live:balances": "tsx scripts/live-balances.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.91.0",

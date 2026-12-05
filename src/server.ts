@@ -10,7 +10,8 @@ import { Ledger, replay } from './ledger.js'
 import { assertDepth, feeUsd, quoteOrder } from './paper-broker.js'
 import { PolymarketClient } from './venues/polymarket.js'
 import { createPolymarketLive, type PolymarketLive } from './venues/polymarket-live.js'
-import { checkLiveGate } from './live.js'
+import { checkBalanceFloor, checkLiveGate } from './live.js'
+import { hederaBalanceUsd, polymarketBalanceUsd } from './balances.js'
 import { PythClient } from './venues/pyth.js'
 import { createHederaSaucerExecutor, SaucerSwapClient } from './venues/saucerswap.js'
 import { checkOrder, drawdownPct } from './risk.js'
@@ -30,6 +31,8 @@ export interface ServerDeps {
   mirror: HcsMirror
   /** sends real Polymarket orders; only used in live mode */
   polymarketLive?: PolymarketLive
+  /** real wallet balances in dollars, read from the chains; live mode refuses to trade without them */
+  balances?: { polymarketUsd(): Promise<number>; hederaUsd(): Promise<number> }
   sha256?: Sha256
 }
 
@@ -274,6 +277,9 @@ export function createFundServer(deps: ServerDeps): Server {
             const end = (await polymarket.getMarketEnd(input.token_id)) ?? null
             const gate = checkLiveGate({ kind: 'buy', sizeUsd: input.size_usd, confidence: input.confidence, rationale: input.rationale, exposureUsd: exposureUsd(books), marketEndIso: end, entryPrice: quote.price, heldShares: held?.shares ?? 0, now: new Date() }, config.live)
             if (!gate.ok) return veto(pod, gate.reason, { token_id: input.token_id, side: input.side, size_usd: input.size_usd, confidence: input.confidence, rationale: input.rationale })
+            const balanceUsd = await deps.balances?.polymarketUsd().catch(() => null) ?? null
+            const floor = checkBalanceFloor({ balanceUsd, sizeUsd: input.size_usd, minBalanceUsd: config.live.minBalanceUsd, wallet: 'Polymarket wallet' })
+            if (!floor.ok) return veto(pod, floor.reason, { token_id: input.token_id, side: input.side, size_usd: input.size_usd, balance_usd: balanceUsd })
           }
           await intent(pod, name, { token_id: input.token_id, side: input.side, size_usd: input.size_usd, confidence: input.confidence })
           const maxSlip = 0.03
@@ -326,6 +332,9 @@ export function createFundServer(deps: ServerDeps): Server {
         if (mode === 'live' && config.live) {
           const gate = checkLiveGate({ kind: 'lp_add', sizeUsd: input.budget_usd, confidence: input.confidence, rationale: input.rationale, exposureUsd: exposureUsd(books), now: new Date() }, config.live)
           if (!gate.ok) return veto(pod, gate.reason, { tool: name, budget_usd: input.budget_usd, confidence: input.confidence, rationale: input.rationale })
+          const balanceUsd = await deps.balances?.hederaUsd().catch(() => null) ?? null
+          const floor = checkBalanceFloor({ balanceUsd, sizeUsd: input.budget_usd, minBalanceUsd: config.live.minBalanceUsd, wallet: 'Hedera wallet' })
+          if (!floor.ok) return veto(pod, floor.reason, { tool: name, budget_usd: input.budget_usd, balance_usd: balanceUsd })
         }
         await intent(pod, name, { budget_usd: input.budget_usd })
         const result = await saucer.addLiquidity(input.budget_usd)
@@ -392,7 +401,16 @@ export function createFundServer(deps: ServerDeps): Server {
         const books = replay(events, config)
         const marks = await allMarks(books)
         await postMarkIfChanged(events, books, marks)
-        return ok({ pods: buildPositions({ events, config, marks, pods }) })
+        const wallets =
+          mode === 'live' && config.live && deps.balances
+            ? await Promise.all([deps.balances.polymarketUsd().catch(() => null), deps.balances.hederaUsd().catch(() => null)]).then(([polymarket, hedera]) => ({
+                polymarket_wallet_usd: polymarket === null ? null : round(polymarket),
+                hedera_wallet_usd: hedera === null ? null : round(hedera),
+                reserve_usd: config.live!.minBalanceUsd,
+                note: 'real balances read from the chains; every order must leave each wallet at or above the reserve',
+              }))
+            : undefined
+        return ok({ pods: buildPositions({ events, config, marks, pods }), ...(wallets ? { wallets } : {}) })
       }
 
       case 'fund_get_scorecard': {
@@ -506,6 +524,13 @@ async function main(): Promise<void> {
     ),
     mirror: createHcsMirror(config.hedera),
     polymarketLive: config.polymarketLive ? createPolymarketLive(config.polymarketLive) : undefined,
+    balances:
+      config.live && config.polymarketLive && config.hedera
+        ? {
+            polymarketUsd: () => polymarketBalanceUsd(config.polymarketLive!.walletAddress.trim(), { rpcUrl: process.env.POLYGON_RPC_URL }),
+            hederaUsd: () => hederaBalanceUsd(config.hedera!.accountId, { mirrorUrl: config.mirrorUrl }).then((b) => b.totalUsd),
+          }
+        : undefined,
   })
   await server.connect(new StdioServerTransport())
 }
