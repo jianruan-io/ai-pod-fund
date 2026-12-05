@@ -17,6 +17,10 @@ export interface BlotterRow {
   type: string
   label: string
   usd: number | null
+  /** what actually moved, in the asset's own units (USDC, HBAR, shares) */
+  native: string
+  /** true when the entry has Hedera transactions behind it, false when it is a paper fill */
+  onchain: boolean
   hashscan: string
   txLinks: string[]
 }
@@ -78,6 +82,18 @@ function label(e: LedgerEvent): string {
   }
 }
 
+const n = (v: unknown, dp = 4) => (typeof v === 'number' ? Number(v.toFixed(dp)).toLocaleString('en-US', { maximumFractionDigits: dp }) : '')
+
+function native(e: LedgerEvent): string {
+  const d = e.data as Record<string, any>
+  if (e.type === 'cost') return typeof d.fee_hbar === 'number' ? `${n(d.fee_hbar, 6)} HBAR` : 'USD'
+  if (e.type !== 'fill') return ''
+  if (d.kind === 'lp_add' || d.kind === 'lp_remove') return `${n(d.usdc_amount)} USDC + ${n(d.hbar_amount)} HBAR`
+  if (d.kind === 'prediction_trade') return `${n(d.shares, 2)} shares`
+  if (d.kind === 'settlement') return `${n(d.shares, 2)} shares`
+  return ''
+}
+
 function amount(e: LedgerEvent): number | null {
   const d = e.data as Record<string, unknown>
   if (e.type === 'cost') return usd(d.amount_usd)
@@ -125,6 +141,8 @@ export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256 }
       type: e.type,
       label: label(e),
       usd: amount(e),
+      native: native(e),
+      onchain: txIds.length > 0,
       hashscan: `${base}/transaction/${m.consensus_timestamp}`,
       txLinks: txIds.map((id) => {
         const [account, ts] = id.split('@')
