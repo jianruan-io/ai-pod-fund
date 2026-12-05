@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "ai-pod-fund-paper": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "__REPO__/dist/server.js"
+      ],
+      "env": {
+        "ROLE": "tywin",
+        "MODE": "paper"
+      }
+    }
+  }
+}

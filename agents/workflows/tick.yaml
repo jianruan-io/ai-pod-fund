@@ -1,0 +1,22 @@
+# One fund tick in #fund: Sherlock and Mike act, then Tywin reviews.
+# Create it from #fund in Buzz: Workflows -> Create workflow -> YAML tab -> paste this file.
+# To change it: edit here, merge, then paste into the workflow's Edit -> YAML tab. Buzz runs schedules on UTC.
+name: Fund tick
+description: Every 30 minutes, wake Sherlock and Mike to act, then Tywin to review and post the summary.
+enabled: true
+trigger:
+  on: schedule
+  cron: "*/30 * * * *"
+steps:
+  - id: ask_sherlock
+    name: Ask Sherlock to look for a trade
+    action: send_message
+    text: "@Sherlock - PM (INTP) tick: check your positions, then look at markets ending soon and trade only if you have a reason."
+  - id: ask_mike
+    name: Ask Mike to manage the pool position
+    action: send_message
+    text: "@Mike - PM (ISTJ) tick: read the pool, then add, hold or remove liquidity. Say why."
+  - id: ask_tywin
+    name: Ask Tywin for the summary
+    action: send_message
+    text: "@Tywin - CIO (ENTJ) tick: read both pods, adjust allocations or halts if needed, and post the fund summary."

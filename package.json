@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "tsx src/server.ts",
     "setup:hedera": "tsx scripts/setup-hedera.ts",
+    "agents:workspaces": "pnpm build && bash scripts/workspace.sh all",
     "env:fill": "op inject -i .env.example -o .env --force",
     "test": "pnpm test:unit && pnpm test:integration && pnpm test:e2e",
     "test:unit": "vitest run src/__tests__/unit",
