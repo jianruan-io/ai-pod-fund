@@ -1,0 +1,66 @@
+markets 6115 Counter({'5m': 4315, '15m': 1440, '1h': 360})
+
+=== A. Is the market itself mispriced? buy the market favorite at tl minutes before end (fee 0.010, slip 0.01) ===
+horizon tl | n  winrate  avgprice  edge(win-price) | 95%CI winrate | pnl/trade
+ 15m 2m |  1440  0.904    0.903   +0.001 | 0.888-0.918 | -0.0055
+ 15m 3m |  1440  0.885    0.872   +0.012 | 0.867-0.900 | +0.0076
+ 15m 5m |  1440  0.824    0.821   +0.003 | 0.804-0.843 | -0.0104
+ 15m 8m |  1440  0.758    0.744   +0.013 | 0.735-0.779 | -0.0012
+  1h 2m |   360  0.939    0.957   -0.018 | 0.909-0.959 | -0.0210
+  1h 3m |   360  0.931    0.945   -0.015 | 0.899-0.953 | -0.0139
+  1h 5m |   360  0.897    0.928   -0.031 | 0.862-0.925 | -0.0407
+  1h 8m |   360  0.889    0.908   -0.019 | 0.852-0.917 | -0.0302
+  5m 2m |  4305  0.771    0.773   -0.003 | 0.758-0.783 | -0.0174
+  5m 3m |  4310  0.702    0.695   +0.007 | 0.688-0.716 | -0.0059
+
+--- same, only when the favorite costs 0.80-0.96 ---
+ 15m 2m |   387  0.904    0.899   +0.006 | pnl/trade -0.0055
+ 15m 3m |   471  0.921    0.895   +0.026 | pnl/trade +0.0184
+ 15m 5m |   556  0.903    0.890   +0.013 | pnl/trade +0.0021
+ 15m 8m |   485  0.893    0.872   +0.021 | pnl/trade +0.0101
+  1h 2m |    49  0.878    0.902   -0.024 | pnl/trade -0.0382
+  1h 3m |    49  0.796    0.905   -0.109 | pnl/trade -0.1333
+  1h 5m |    65  0.846    0.913   -0.067 | pnl/trade -0.0815
+  1h 8m |    91  0.835    0.896   -0.061 | pnl/trade -0.0817
+  5m 2m |  1597  0.879    0.884   -0.006 | pnl/trade -0.0186
+  5m 3m |   977  0.872    0.867   +0.006 | pnl/trade -0.0064
+
+=== B. Our model: stated chance vs what happened ===
+ 15m 3m left model 0.5-0.6: n= 118 said 0.552 actual 0.559
+ 15m 3m left model 0.6-0.7: n= 110 said 0.651 actual 0.727
+ 15m 3m left model 0.7-0.8: n= 169 said 0.755 actual 0.882
+ 15m 3m left model 0.8-0.9: n= 230 said 0.856 actual 0.939
+ 15m 3m left model 0.9-1.0: n= 628 said 0.971 actual 0.989
+ 15m 8m left model 0.5-0.6: n= 269 said 0.549 actual 0.554
+ 15m 8m left model 0.6-0.7: n= 301 said 0.651 actual 0.734
+ 15m 8m left model 0.7-0.8: n= 238 said 0.748 actual 0.849
+ 15m 8m left model 0.8-0.9: n= 228 said 0.849 actual 0.904
+ 15m 8m left model 0.9-1.0: n= 214 said 0.954 actual 0.977
+  1h 3m left model 0.9-1.0: n= 243 said 0.987 actual 0.988
+  1h 8m left model 0.6-0.7: n=  31 said 0.657 actual 0.677
+  1h 8m left model 0.7-0.8: n=  31 said 0.747 actual 0.548
+  1h 8m left model 0.8-0.9: n=  44 said 0.859 actual 0.841
+  1h 8m left model 0.9-1.0: n= 180 said 0.979 actual 1.000
+  5m 3m left model 0.5-0.6: n=1058 said 0.550 actual 0.578
+  5m 3m left model 0.6-0.7: n= 920 said 0.650 actual 0.662
+  5m 3m left model 0.7-0.8: n= 715 said 0.749 actual 0.771
+  5m 3m left model 0.8-0.9: n= 645 said 0.847 actual 0.865
+  5m 3m left model 0.9-1.0: n= 417 said 0.950 actual 0.942
+
+=== C. Replay of the rule: every 5 min (+latency), one $1 trade on the best (model chance - price), 2-10 min left ===
+--- agent reads the market 0s after each 5-minute mark ---
+5-minute only | best chance-minus-price        n= 280 win=0.539 (CI 0.48-0.60) avgprice=0.563 avgmodel=0.480 pnl/trade=-0.0632 ±0.0521 total=$-17.69
+15-minute only | best chance-minus-price       n= 474 win=0.793 (CI 0.75-0.83) avgprice=0.737 avgmodel=0.736 pnl/trade=+0.0709 ±0.0270 total=$+33.62
+5 + 15 minute | best chance-minus-price        n= 585 win=0.745 (CI 0.71-0.78) avgprice=0.696 avgmodel=0.682 pnl/trade=+0.0581 ±0.0273 total=$+33.99
+1-hour only (last 10 min) | best chance-minus-price n=  87 win=0.770 (CI 0.67-0.85) avgprice=0.826 avgmodel=0.782 pnl/trade=-0.0835 ±0.0580 total=$-7.26
+all windows | best chance-minus-price          n= 587 win=0.748 (CI 0.71-0.78) avgprice=0.699 avgmodel=0.688 pnl/trade=+0.0572 ±0.0271 total=$+33.56
+5 + 15 | highest chance only                   n= 586 win=0.794 (CI 0.76-0.82) avgprice=0.761 avgmodel=0.724 pnl/trade=+0.0284 ±0.0236 total=$+16.67
+5 + 15 | only if chance beats price by 3pts    n= 121 win=0.868 (CI 0.80-0.92) avgprice=0.733 avgmodel=0.819 pnl/trade=+0.1695 ±0.0453 total=$+20.50
+--- agent reads the market 90s after each 5-minute mark ---
+5-minute only | best chance-minus-price        n= 726 win=0.667 (CI 0.63-0.70) avgprice=0.652 avgmodel=0.633 pnl/trade=+0.0047 ±0.0272 total=$+3.41
+15-minute only | best chance-minus-price       n= 446 win=0.796 (CI 0.76-0.83) avgprice=0.761 avgmodel=0.748 pnl/trade=+0.0311 ±0.0265 total=$+13.89
+5 + 15 minute | best chance-minus-price        n= 736 win=0.697 (CI 0.66-0.73) avgprice=0.671 avgmodel=0.685 pnl/trade=+0.0212 ±0.0258 total=$+15.63
+1-hour only (last 10 min) | best chance-minus-price n=  77 win=0.727 (CI 0.62-0.81) avgprice=0.816 avgmodel=0.778 pnl/trade=-0.1458 ±0.0627 total=$-11.23
+all windows | best chance-minus-price          n= 736 win=0.696 (CI 0.66-0.73) avgprice=0.672 avgmodel=0.689 pnl/trade=+0.0176 ±0.0258 total=$+12.92
+5 + 15 | highest chance only                   n= 735 win=0.788 (CI 0.76-0.82) avgprice=0.784 avgmodel=0.751 pnl/trade=-0.0116 ±0.0203 total=$-8.50
+5 + 15 | only if chance beats price by 3pts    n= 183 win=0.760 (CI 0.69-0.82) avgprice=0.692 avgmodel=0.798 pnl/trade=+0.0873 ±0.0476 total=$+15.98
