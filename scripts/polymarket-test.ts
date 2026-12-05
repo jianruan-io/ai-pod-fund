@@ -38,9 +38,21 @@ if (!Number.isFinite(amount) || amount <= 0) {
   process.exit(1)
 }
 
+// MetaMask exports the key as 64 hex characters without 0x. Accept both; never print the key itself.
+const hex = key.trim().replace(/^["']|["']$/g, '').replace(/^0x/i, '')
+if (!/^[0-9a-fA-F]{64}$/.test(hex)) {
+  console.error(`POLYMARKET_PRIVATE_KEY is not a 64-character hex key (found ${hex.length} characters after removing 0x). Re-copy it into 1Password and run pnpm polymarket:env again.`)
+  process.exit(1)
+}
+const address = wallet.trim()
+if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
+  console.error(`POLYMARKET_WALLET_ADDRESS is not a 0x address of 42 characters (found ${address.length}).`)
+  process.exit(1)
+}
+
 const client = await createSecureClient({
-  wallet: wallet as `0x${string}`,
-  signer: privateKey(key as `0x${string}`),
+  wallet: address as `0x${string}`,
+  signer: privateKey(`0x${hex}` as `0x${string}`),
 })
 
 const { walletType } = client.account
