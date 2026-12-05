@@ -94,7 +94,7 @@ function Books({ view }: { view: BooksView }) {
       <section className="head">
         <Stat label="Net asset value" value={money(f.equity_usd)} sub={`from ${money(f.allocation_usd)}`} big />
         <Stat label="Net P&L" value={money(f.net_pnl_usd, true)} sub={pct(f.return_pct)} tone={tone(f.net_pnl_usd)} big />
-        <Stat label="Costs" value={money(-f.costs_usd)} sub="gas · data · fees" tone={f.costs_usd > 0 ? 'neg' : ''} />
+        <Stat label="Costs" value={money(-f.costs_usd)} sub="gas · data · fees"  />
         <Stat label="Max drawdown" value={`${f.max_drawdown_pct.toFixed(2)}%`} sub={`now ${f.current_drawdown_pct.toFixed(2)}%`} />
         <Stat label="Trades" value={String(f.trades)} sub={f.win_rate === null ? 'none closed' : `${(f.win_rate * 100).toFixed(0)}% wins`} />
       </section>
@@ -167,7 +167,6 @@ function PnlChart({ view }: { view: BooksView }) {
     const y = (v: number) => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b)
     const path = series.map((s, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(s.v).toFixed(1)}`).join(' ')
     const area = `${path} L${x(series.length - 1).toFixed(1)},${y(0).toFixed(1)} L${x(0).toFixed(1)},${y(0).toFixed(1)} Z`
-    const last = series[series.length - 1]!.v
     const ticks = Array.from({ length: 5 }, (_, i) => lo + ((hi - lo) * i) / 4)
     const h = hover === null ? null : series[hover]!
     body = (
@@ -190,8 +189,8 @@ function PnlChart({ view }: { view: BooksView }) {
           </g>
         ))}
         <line x1={P.l} x2={W - P.r} y1={y(0)} y2={y(0)} className="zero" />
-        <path d={area} className={`area ${last >= 0 ? 'pos' : 'neg'}`} />
-        <path d={path} className={`line ${last >= 0 ? 'pos' : 'neg'}`} />
+        <path d={area} className="area" />
+        <path d={path} className="line" />
         <text x={P.l} y={H - 8} className="axis">{time(series[0]!.ts)}</text>
         <text x={W - P.r} y={H - 8} textAnchor="end" className="axis">{time(series[series.length - 1]!.ts)}</text>
         {h && hover !== null && (
@@ -201,7 +200,7 @@ function PnlChart({ view }: { view: BooksView }) {
             <g transform={`translate(${Math.min(x(hover) + 10, W - 190)},${P.t + 4})`}>
               <rect width={176} height={42} rx={4} className="tipbox" />
               <text x={10} y={17} className="tiptime">{time(h.ts)}</text>
-              <text x={10} y={34} className={`tipval ${tone(h.v)}`}>{money(h.v, true)}</text>
+              <text x={10} y={34} className="tipval">{money(h.v, true)}</text>
             </g>
           </g>
         )}
@@ -234,14 +233,14 @@ function Attribution({ view }: { view: BooksView }) {
   const rows: Row[] = [
     { label: 'Starting capital', cell: (k) => money(sc(k).allocation_usd) },
     { label: 'Result on positions and pool', cell: (k) => <span className={tone(view.bridge[k].result_usd)}>{money(view.bridge[k].result_usd, true)}</span> },
-    ...kinds.map((kind): Row => ({ label: `Cost · ${kind}`, sub: true, cell: (k) => { const c = costOf(k, kind); return <span className={c > 0 ? 'neg' : ''}>{money(-c)}</span> } })),
-    { label: 'Total costs', cell: (k) => <span className={view.bridge[k].costs_usd > 0 ? 'neg' : ''}>{money(-view.bridge[k].costs_usd)}</span> },
+    ...kinds.map((kind): Row => ({ label: `Cost · ${kind}`, sub: true, cell: (k) => { const c = costOf(k, kind); return money(-c) } })),
+    { label: 'Total costs', cell: (k) => money(-view.bridge[k].costs_usd) },
     { label: 'Net P&L', strong: true, cell: (k) => <span className={tone(view.bridge[k].net_usd)}>{money(view.bridge[k].net_usd, true)}</span> },
     { label: 'Ending NAV', strong: true, cell: (k) => money(sc(k).equity_usd) },
     { label: 'Return', cell: (k) => <span className={tone(sc(k).return_pct)}>{pct(sc(k).return_pct)}</span> },
     { label: 'Max drawdown', cell: (k) => `${sc(k).max_drawdown_pct.toFixed(2)}%` },
     { label: 'Trades', cell: (k) => String(sc(k).trades) },
-    { label: 'Status', cell: (k) => <span className={`status ${sc(k).status}`}>{sc(k).status}</span> },
+    { label: 'Status', cell: (k) => <span className="status">{sc(k).status}</span> },
   ]
   return (
     <div className="scroll">
@@ -369,7 +368,7 @@ function Blotter({ view }: { view: BooksView }) {
               <td className="nowrap muted">{time(r.ts)}</td>
               <td className="tk">{r.pod === 'pod_a' ? 'A' : r.pod === 'pod_b' ? 'B' : '–'}</td>
               <td>{r.role}</td>
-              <td><span className={`type t-${r.type}`}>{r.type}</span></td>
+              <td><span className="type">{r.type}</span></td>
               <td className="wrap">{r.label}</td>
               <td className="num">{r.usd === null ? '' : money(r.usd)}</td>
               <td className="nowrap">

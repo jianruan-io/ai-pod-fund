@@ -23,25 +23,25 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); }
-a { color: var(--primary); text-decoration: none; }
-a:hover { text-decoration: underline; }
+a { color: var(--fg); text-decoration: none; border-bottom: 1px solid var(--line); }
+a:hover { border-bottom-color: var(--fg); }
 button { font: inherit; }
 
 /* top bar */
 .bar { height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 5; }
 .brand { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
 .bar-right { display: flex; align-items: center; gap: 14px; font-size: 12px; }
-.topic { color: var(--fg-2); }
+.topic { color: var(--fg-2); border-bottom: none; }
+.topic:hover { color: var(--fg); }
 .updated { color: var(--fg-2); display: flex; align-items: center; gap: 6px; }
-.pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--pos); display: inline-block; animation: pulse 2s infinite; }
+.pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--fg-2); display: inline-block; animation: pulse 2s infinite; }
 .pulse.err { background: var(--neg); animation: none; }
 @keyframes pulse { 50% { opacity: 0.35; } }
 .pill { border: 1px solid var(--line); border-radius: 4px; padding: 2px 8px; font-size: 11.5px; font-weight: 550; color: var(--fg-2); cursor: default; }
-.pill.good { color: var(--pos); background: var(--pos-bg); border-color: hsl(150, 40%, 86%); }
+.pill.good { color: var(--fg); }
 .pill.bad { color: var(--neg); background: var(--neg-bg); border-color: hsl(0, 70%, 88%); }
 .mode { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; padding: 2px 8px; border-radius: 4px; }
-.mode.paper { background: var(--warn-bg); color: var(--warn); }
-.mode.live { background: var(--pos-bg); color: var(--pos); }
+.mode.paper, .mode.live { background: var(--band); color: var(--fg); border: 1px solid var(--line); }
 
 .content { max-width: 1240px; margin: 0 auto; padding: 24px 24px 48px; }
 .notice { border: 1px solid var(--line); background: var(--band); border-radius: 6px; padding: 10px 14px; margin-bottom: 16px; color: var(--fg-2); }
@@ -71,14 +71,14 @@ button { font: inherit; }
 .chart .zero { stroke: var(--fg-2); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.6; }
 .chart .axis { fill: var(--fg-2); font-size: 11px; font-variant-numeric: tabular-nums; }
 .chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; }
-.chart .line.pos { stroke: var(--pos); } .chart .line.neg { stroke: var(--neg); }
-.chart .area.pos { fill: var(--pos); opacity: 0.1; } .chart .area.neg { fill: var(--neg); opacity: 0.1; }
+.chart .line { stroke: var(--fg); }
+.chart .area { fill: var(--fg); opacity: 0.05; }
 .chart .cross { stroke: var(--fg-2); stroke-width: 1; }
 .chart .dotmark { fill: var(--bg); stroke: var(--fg); stroke-width: 2; }
 .chart .tipbox { fill: var(--bg); stroke: var(--line); }
 .chart .tiptime { fill: var(--fg-2); font-size: 11px; }
 .chart .tipval { font-size: 14px; font-weight: 600; fill: var(--fg); }
-.chart .tipval.pos { fill: var(--pos); } .chart .tipval.neg { fill: var(--neg); }
+
 .empty { border: 1px solid var(--line); border-radius: 6px; padding: 48px; text-align: center; color: var(--fg-2); }
 
 /* income statement */
@@ -110,13 +110,11 @@ table.dense { width: 100%; border-collapse: separate; border-spacing: 0; font-si
 .dense tr.total td { background: var(--band); font-weight: 600; border-top: 1px solid var(--line); }
 .dense tr.cash td { color: var(--fg-2); }
 .empty-row { text-align: center; color: var(--fg-2); padding: 20px !important; }
-.status { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--pos); }
-.status.halted { color: var(--warn); }
-.type { display: inline-block; font-size: 10.5px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; padding: 1px 6px; border-radius: 3px; background: var(--line-2); color: var(--fg-2); }
-.type.t-fill { background: hsl(180, 60%, 94%); color: hsl(180, 85%, 22%); }
-.type.t-cost { background: var(--neg-bg); color: var(--neg); }
-.type.t-halt, .type.t-veto, .type.t-deny { background: var(--warn-bg); color: var(--warn); }
+.status { text-transform: capitalize; }
+.type { color: var(--fg-2); text-transform: capitalize; }
 a.tx { margin-left: 8px; }
+.dense a { border-bottom: none; color: var(--fg-2); }
+.dense a:hover { color: var(--fg); text-decoration: underline; }
 
 .foot { color: var(--fg-2); font-size: 11.5px; text-align: center; padding-top: 4px; }
 
