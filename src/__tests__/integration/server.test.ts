@@ -259,7 +259,7 @@ describe('fund server', () => {
     it('passes ending_within_hours through to the market list', async () => {
       const client = await start('sherlock')
       await call(client, 'polymarket_list_markets', { ending_within_hours: 12, limit: 5 })
-      expect(polymarket.listMarkets).toHaveBeenCalledWith({ query: undefined, limit: 5, endingWithinHours: 12 })
+      expect(polymarket.listMarkets).toHaveBeenCalledWith({ query: undefined, limit: 5, endingWithinHours: 12, kind: 'yes_no' })
     })
 
     it('answers BAD_INPUT for an out-of-range window', async () => {

@@ -65,4 +65,9 @@ export interface MarketSummary {
   yes_price: number
   tick_size: number
   min_order_shares: number
+  /** only on short crypto Up/Down markets: yes_* fields then mean the first outcome (Up), no_* the second (Down) */
+  kind?: 'up_down'
+  outcome_labels?: [string, string]
+  /** taker fee rate for this market (fee = shares x rate x price x (1 - price)) */
+  fee_rate?: number
 }

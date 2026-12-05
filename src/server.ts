@@ -39,6 +39,7 @@ const SCHEMAS = {
     query: z.string().min(1).max(100).optional(),
     limit: z.number().int().min(1).max(20).default(10),
     ending_within_hours: z.number().int().min(1).max(168).optional(),
+    market_type: z.enum(['yes_no', 'up_down']).default('yes_no'),
   }),
   polymarket_get_orderbook: z.object({ token_id: z.string().regex(/^\d{1,100}$/, 'digits only, 1 to 100 characters') }),
   polymarket_place_order: z.object({
@@ -59,7 +60,7 @@ const SCHEMAS = {
 } satisfies Record<ToolName, z.ZodType>
 
 const DESCRIPTIONS: Record<ToolName, string> = {
-  polymarket_list_markets: 'List active Polymarket Yes/No markets, highest volume first. Optional text filter on the question. Set ending_within_hours (1 to 168) to list only markets that end in that window, soonest first.',
+  polymarket_list_markets: 'List active Polymarket Yes/No markets, highest volume first. Optional text filter on the question. Set ending_within_hours (1 to 168) to list only markets that end in that window, soonest first. Set market_type to up_down for the short crypto Up or Down markets (5 minutes to 1 hour, settled by a Chainlink price): then yes_token_id is Up and no_token_id is Down, and fee_rate is the taker fee rate.',
   polymarket_get_orderbook: 'Read the live order book for one outcome token: best bid, best ask, mid and the best 10 levels per side.',
   polymarket_place_order: 'Buy or sell shares of one outcome token at the best live price. size_usd is the dollar size. Paper mode fills are simulated. In live mode this spends real money: you must pass confidence (0 to 1, your honest probability the trade wins) and a rationale of at least 40 characters, and the market must resolve before the fund deadline.',
   saucerswap_get_pool_state: 'Read the SaucerSwap USDC/HBAR pool: reserves, LP supply, HBAR price and the value of one LP token in USD.',
@@ -224,15 +225,20 @@ export function createFundServer(deps: ServerDeps): Server {
           const hours = Math.floor((latestEnd - now) / 3_600_000)
           const liveInfo = { fund_deadline: config.live.deadlineIso, latest_market_end: new Date(latestEnd).toISOString(), now: new Date(now).toISOString() }
           if (hours < 1) return ok({ markets: [], ...liveInfo, note: 'too close to the deadline: no market can settle in time' })
-          const within = Math.min(input.ending_within_hours ?? 168, hours, 168)
+          const upDown = input.market_type === 'up_down'
+          const within = Math.min(input.ending_within_hours ?? (upDown ? 1 : 168), hours, 168)
           // Drop what is already decided (price near 0 or 1), thin books, and markets ending within the hour; keep the soonest of the rest.
-          const all = await polymarket.listMarkets({ query: input.query, limit: 100, endingWithinHours: within })
+          const all = await polymarket.listMarkets({ query: input.query, limit: 100, endingWithinHours: within, kind: input.market_type })
           const markets = all
-            .filter((m) => m.yes_price >= 0.03 && m.yes_price <= 0.97 && m.liquidity_usd >= 5000 && Date.parse(m.end_date ?? '') > now + 3_600_000)
+            .filter((m) =>
+              upDown
+                ? m.liquidity_usd >= 2000 && Date.parse(m.end_date ?? '') > now + 180_000
+                : m.yes_price >= 0.03 && m.yes_price <= 0.97 && m.liquidity_usd >= 5000 && Date.parse(m.end_date ?? '') > now + 3_600_000,
+            )
             .slice(0, input.limit)
           return ok({ ...liveInfo, markets })
         }
-        return ok({ markets: await polymarket.listMarkets({ query: input.query, limit: input.limit, endingWithinHours: input.ending_within_hours }) })
+        return ok({ markets: await polymarket.listMarkets({ query: input.query, limit: input.limit, endingWithinHours: input.ending_within_hours, kind: input.market_type }) })
       }
 
       case 'polymarket_get_orderbook':

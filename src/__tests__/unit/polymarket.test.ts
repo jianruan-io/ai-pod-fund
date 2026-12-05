@@ -47,6 +47,15 @@ describe('PolymarketClient', () => {
       expect(result.map((m) => m.market_id)).toEqual([String(markets[1]!.id)])
     })
 
+    it('lists short crypto Up/Down markets only when asked, with first outcome as the yes_* side and the fee rate', async () => {
+      const upDown = { ...markets[0], id: 'ud1', question: 'Bitcoin Up or Down - 5 minutes', outcomes: JSON.stringify(['Up', 'Down']), feeSchedule: { rate: 0.05 } }
+      const { fn } = fakeFetch([['gamma-api.polymarket.com/markets', [upDown, markets[1]]]])
+      const result = await new PolymarketClient(fn).listMarkets({ limit: 10, kind: 'up_down' })
+      expect(result.map((m) => m.market_id)).toEqual(['ud1'])
+      expect(result[0]).toMatchObject({ kind: 'up_down', outcome_labels: ['Up', 'Down'], fee_rate: 0.05 })
+      expect(result[0]!.yes_token_id).toBe(JSON.parse(markets[0]!.clobTokenIds)[0])
+    })
+
     it('filters by question text ignoring case', async () => {
       const { fn } = fakeFetch([['gamma-api.polymarket.com/markets', markets]])
       const word = String(markets[0]!.question).split(' ')[2]!.toUpperCase()
