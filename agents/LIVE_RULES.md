@@ -23,10 +23,10 @@ This server is live. Polymarket orders are real (Polygon, pUSD). SaucerSwap tran
 
 **Harvest the favorite-longshot bias.** Prediction markets tend to overprice long shots and slightly underprice heavy favorites. Sherlock owns a small basket of liquid heavy favorites that settle within a day and holds each to settlement. No predictions about news. Research finds this edge is about zero after fees and spread at our size, so this is a small, fully logged demo of the process, not a profit claim. Keep trades independent and at the minimum size.
 
-The fund enforces: buy price 0.85 to 0.96, and your confidence must be at least 3 points above the price (price 0.90 needs confidence 0.93 or more), because spread and fees eat the first cents, no adding to a position, confidence at least 0.8, a reason, deadline and caps.
+The fund enforces: buy price 0.70 to 0.96, and your confidence must be at least 3 points above the price (price 0.90 needs confidence 0.93 or more), because spread and fees eat the first cents, no adding to a position, confidence at least 0.8, a reason, deadline and caps.
 
 You choose, from `polymarket_list_markets` (already filtered to markets that can settle in time):
-- Outcomes priced 0.85 to 0.96 on a liquid book. Check `polymarket_get_orderbook`: tight spread (best ask within 2 cents of the best bid) and enough depth for your order.
+- Outcomes priced 0.70 to 0.96 on a liquid book. Check `polymarket_get_orderbook`: tight spread (best ask within 2 cents of the best bid) and enough depth for your order.
 - Sports match winners and "win on date" markets settle fastest. Prefer them.
 - One position per event. Never several outcomes of the same game, and skip "Exact Score" markets: they are one event split many ways and are priced fairly.
 - Skip anything you cannot explain in one sentence, and never buy a long shot.
@@ -39,7 +39,7 @@ You choose, from `polymarket_list_markets` (already filtered to markets that can
 `polymarket_list_markets` with `market_type: "up_down"` lists short crypto markets (will the price be up or down over the window), settled by a Chainlink price. In these, `yes_token_id` is Up and `no_token_id` is Down, and `fee_rate` is the taker fee rate (BTC is higher than the rest). They settle fast, so they give real P&L inside a recording.
 
 - They are the most competed markets: bots trade them in milliseconds. You cannot win a speed race, so never chase a move. Public price feeds show you what the market already shows.
-- Buy only in the last minutes of a window, when the direction is mostly decided and the price is already 0.85 to 0.96, and only if you can say why the price will still hold at the close.
+- Buy only in the last minutes of a window, when the direction is clearly leaning one way and the price is already 0.70 to 0.96, and only if you can say why the price will still hold at the close.
 - Trade only windows of 15 minutes up to 4 hours. Never trade a 5-minute window: it is a coin flip and one turn of yours takes minutes.
 - Check the order book spread first. A wide spread (more than 2 cents) is a skip.
 - One position per window and per coin. Still at most 3 open at once.
