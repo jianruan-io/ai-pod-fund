@@ -43,7 +43,6 @@ export function App() {
   const [env, setEnv] = useState<Env>(params.get('env') === 'live' ? 'live' : 'test')
   const [view, setView] = useState<BooksView | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [loadedAt, setLoadedAt] = useState<Date | null>(null)
   const { network: NETWORK, topic: TOPIC } = ENVS[env]
 
   const pick = (next: Env) => {
@@ -64,7 +63,6 @@ export function App() {
         if (!alive) return
         setView(next)
         setError(null)
-        setLoadedAt(new Date())
       } catch (e) {
         if (alive) setError((e as Error).message)
       }
@@ -78,48 +76,45 @@ export function App() {
   }, [env])
 
   return (
-    <div className="app">
-      <aside className="side">
-        <div className="brand">AI Pod Fund</div>
-        <nav>
-          {SECTIONS.map(([id, label]) => (
-            <a key={id} href={`#${id}`}>{label}</a>
-          ))}
-        </nav>
-        <dl className="meta">
-          <dt>Source</dt>
-          <dd>
-            {TOPIC ? (
-              <a href={`https://hashscan.io/${NETWORK}/topic/${TOPIC}`} target="_blank" rel="noreferrer">Hedera {NETWORK}<br />topic {TOPIC} ↗</a>
-            ) : (
-              'Hedera mainnet, no topic yet'
-            )}
-          </dd>
-          <dt>Record</dt>
-          <dd>{view ? <VerifyText view={view} /> : '–'}</dd>
-          <dt>Refreshed</dt>
-          <dd><i className={`pulse ${error ? 'err' : ''}`} />{loadedAt && view ? loadedAt.toLocaleTimeString() : TOPIC ? 'loading' : '–'}</dd>
-        </dl>
-      </aside>
-      <main className="main">
+    <div className="report">
+      <header className="top">
+        <h1>
+          <svg className="logo" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="6.5" r="3.6" /><circle cx="6" cy="17" r="3.6" /><circle cx="18" cy="17" r="3.6" /></svg>
+          AI Pod Fund
+        </h1>
         <div className="seg" role="tablist" aria-label="Environment">
           <button role="tab" aria-selected={env === 'test'} className={env === 'test' ? 'on' : ''} onClick={() => pick('test')}>Test</button>
           <button role="tab" aria-selected={env === 'live'} className={env === 'live' ? 'on' : ''} onClick={() => pick('live')}>Live</button>
         </div>
-        {!TOPIC && <div className="notice">Live has no mainnet topic yet. Nothing has traded with real money. Open with <code>?live=0.0.N</code> once the live topic exists.</div>}
-        {error && <div className="notice bad">Topic unreachable: {error}</div>}
-        {TOPIC && !view && !error && <div className="notice">Reading topic…</div>}
-        {view && <Books view={view} />}
-      </main>
+      </header>
+      <div className="cols">
+        <aside className="toc">
+          <nav aria-label="Contents">
+            {SECTIONS.map(([id, label]) => (
+              <a key={id} href={`#${id}`}>{label}</a>
+            ))}
+          </nav>
+          <div className="proof">
+            {TOPIC && <a href={`https://hashscan.io/${NETWORK}/topic/${TOPIC}`} target="_blank" rel="noreferrer" title="The public Hedera topic every number on this page is computed from">Hedera {NETWORK} ↗</a>}
+            {view && <VerifyText view={view} />}
+          </div>
+        </aside>
+        <main className="main">
+          {!TOPIC && <div className="notice">Live has no mainnet topic yet. Nothing has traded with real money. Open with <code>?live=0.0.N</code> once the live topic exists.</div>}
+          {error && <div className="notice bad">Topic unreachable: {error}</div>}
+          {TOPIC && !view && !error && <div className="notice">Reading topic…</div>}
+          {view && <Books view={view} />}
+        </main>
+      </div>
     </div>
   )
 }
 
 function VerifyText({ view }: { view: BooksView }) {
   const v = view.verify
-  if (!v.ok) return <span className="neg" title={v.issues.map((i) => i.detail).join('\n')}>Chain broken ({v.issues.length})</span>
+  if (!v.ok) return <span className="neg" title={v.issues.map((i) => i.detail).join('\n')}>Record broken ({v.issues.length})</span>
   if (v.checked === 0) return <span title="No message carries chain fields">Unchained ({v.legacy})</span>
-  return <span title={`${v.checked} chained messages, no gaps, no edits${v.legacy ? `; ${v.legacy} older unchained` : ''}`}>✓ {v.checked} chained, no gaps</span>
+  return <span title={`${v.checked} messages are linked to each other on the topic: none missing, none edited${v.legacy ? `; ${v.legacy} older ones are not linked` : ''}`}>✓ {v.checked} messages verified</span>
 }
 
 function Books({ view }: { view: BooksView }) {
