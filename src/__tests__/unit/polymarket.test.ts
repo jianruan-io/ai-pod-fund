@@ -128,21 +128,28 @@ describe('PolymarketClient', () => {
   })
 
   describe('getSettlement', () => {
-    it('returns the winning token for a closed and resolved market', async () => {
-      const ids = JSON.parse(resolved[0]!.clobTokenIds) as string[]
-      const { fn, calls } = fakeFetch([['id=', resolved]])
-      const result = await new PolymarketClient(fn).getSettlement('253591')
-      expect(result).toEqual({ settled: true, winning_token_id: ids[0] })
-      expect(calls[0]).toContain('id=253591')
+    // Real shape: GET /markets/{id} answers with one object; a closed market has final prices and a null umaResolutionStatus.
+    const closed = { ...resolved[0], closed: true, umaResolutionStatus: null, outcomePrices: '["1", "0"]' }
+    const ids = JSON.parse(resolved[0]!.clobTokenIds) as string[]
+
+    it('returns the winning token for a closed market whose prices are final', async () => {
+      const { fn, calls } = fakeFetch([['/markets/253591', closed]])
+      expect(await new PolymarketClient(fn).getSettlement('253591')).toEqual({ settled: true, winning_token_id: ids[0] })
+      expect(calls[0]).toContain('/markets/253591')
+    })
+
+    it('returns the second token when No wins', async () => {
+      const { fn } = fakeFetch([['/markets/253591', { ...closed, outcomePrices: '["0", "1"]' }]])
+      expect(await new PolymarketClient(fn).getSettlement('253591')).toEqual({ settled: true, winning_token_id: ids[1] })
     })
 
     it('says not settled for a market that is still open', async () => {
-      const { fn } = fakeFetch([['id=', [{ ...resolved[0], closed: false, umaResolutionStatus: null }]]])
+      const { fn } = fakeFetch([['/markets/253591', { ...closed, closed: false, outcomePrices: '["0.99", "0.01"]' }]])
       expect(await new PolymarketClient(fn).getSettlement('253591')).toEqual({ settled: false })
     })
 
-    it('says not settled for a closed market not yet resolved', async () => {
-      const { fn } = fakeFetch([['id=', [{ ...resolved[0], umaResolutionStatus: 'proposed' }]]])
+    it('says not settled for a closed market whose prices are not final', async () => {
+      const { fn } = fakeFetch([['/markets/253591', { ...closed, outcomePrices: '["0.6", "0.4"]' }]])
       expect(await new PolymarketClient(fn).getSettlement('253591')).toEqual({ settled: false })
     })
   })
