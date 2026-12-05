@@ -1,7 +1,7 @@
 ---
 display_name: Tywin - CIO (ENTJ)
-owner: Jian
-computer: Jian's Mac
+owner: the operator
+computer: the operator's machine
 workspace: ~/ai-pod-fund-workspaces/test/cio-tywin
 role: tywin
 channels: [ai-pod-fund-test]
@@ -11,7 +11,7 @@ model: default
 trigger: workflow tick (workflows/tick.yaml) after Sherlock and Mike, or @mention
 tools: [ai-pod-fund-paper]
 writes: allocation and halt decisions; posts the summary in #ai-pod-fund-test
-human_gate: Jian decides anything beyond paper mode
+human_gate: the operator decides anything beyond paper mode
 reviewed: 2026-12-05
 ---
 

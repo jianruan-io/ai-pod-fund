@@ -1,0 +1,22 @@
+# One LIVE fund tick in #ai-pod-fund-live: Sherlock and Mike act, then Tywin reviews. Real money.
+# Create it from #ai-pod-fund-live in Buzz: Workflows -> Create workflow -> YAML tab -> paste this file.
+# Start it disabled (enabled: false), run it once by hand, then turn it on. Buzz runs schedules on UTC.
+name: Fund tick LIVE
+description: Every 30 minutes, wake the live Sherlock and Mike to act, then Tywin to review. Real orders.
+enabled: false
+trigger:
+  on: schedule
+  cron: "*/30 * * * *"
+steps:
+  - id: ask_sherlock
+    name: Ask Sherlock for one high-confidence trade
+    action: send_message
+    text: "@Sherlock - PM (INTP) tick: check positions, then markets ending soon. Trade only with confidence of at least 0.8 and a one-sentence reason. Doing nothing is fine."
+  - id: ask_mike
+    name: Ask Mike to manage the pool position
+    action: send_message
+    text: "@Mike - PM (ISTJ) tick: read the pool, then add, hold or remove liquidity. Real gas costs: do not churn. Say why."
+  - id: ask_tywin
+    name: Ask Tywin for the summary
+    action: send_message
+    text: "@Tywin - CIO (ENTJ) tick: read both pods, halt anything that looks wrong, post the fund summary with proof links."

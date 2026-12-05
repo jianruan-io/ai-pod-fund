@@ -25,7 +25,7 @@ describe('fund server in live mode', () => {
   async function start() {
     const config = buildConfig({
       mode: 'live', orderCapPct: 40, fundBankrollUsd: 10, podStartUsd: { pod_a: 5, pod_b: 5 }, ledgerPath: join(dir, 'live.jsonl'),
-      live: { deadlineIso: '2099-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, minRationaleChars: 40 },
+      live: { deadlineIso: '2099-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, settleBufferHours: 6, minEdge: 0.03, minEntryPrice: 0.3, maxEntryPrice: 0.96, minRationaleChars: 40 },
     })
     const ledger = new Ledger(config.ledgerPath)
     ledger.append({ role: 'tywin', mode: 'live', pod: 'pod_a', type: 'allocation', data: { amount_usd: 5, previous_usd: 0, equity_usd: 5 } })
@@ -81,5 +81,18 @@ describe('fund server in live mode', () => {
     const res = await call(c, { token_id: '111', side: 'buy', size_usd: 2, confidence: 0.95, rationale: why })
     expect(res.error.message).toMatch(/after the deadline/)
     expect(live.buy).not.toHaveBeenCalled()
+  })
+
+  it('lists only liquid, undecided markets that can still settle in time', async () => {
+    const soon = new Date(Date.now() + 5 * 3_600_000).toISOString()
+    const m = (id: string, yes: number, liq: number, end = soon) => ({
+      market_id: id, condition_id: id, question: id, end_date: end, volume_usd: 0, liquidity_usd: liq,
+      yes_token_id: '1', no_token_id: '2', yes_price: yes, tick_size: 0.01, min_order_shares: 5,
+    })
+    polymarket.listMarkets.mockResolvedValue([m('decided', 0.01, 90000), m('thin', 0.5, 100), m('ok', 0.6, 20000), m('too-soon', 0.5, 20000, new Date(Date.now() + 600_000).toISOString())])
+    const c = await start()
+    const res = JSON.parse(((await c.callTool({ name: 'polymarket_list_markets', arguments: {} })) as any).content[0].text)
+    expect(res.markets.map((x: any) => x.market_id)).toEqual(['ok'])
+    expect(res.fund_deadline).toBe('2099-12-06T16:00:00Z')
   })
 })

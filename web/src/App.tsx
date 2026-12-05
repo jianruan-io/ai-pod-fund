@@ -11,9 +11,12 @@ const REFRESH_MS = 15_000
 // Test reads a Hedera testnet topic, Live reads a mainnet topic. Override with ?test=0.0.N&live=0.0.N.
 const params = new URLSearchParams(window.location.search)
 type Env = 'test' | 'live'
+/** Hedera mainnet topic of the live fund; set it once `pnpm setup:hedera:live` has created it. */
+const LIVE_TOPIC: string | null = null
+
 const ENVS: Record<Env, { network: Network; topic: string | null }> = {
   test: { network: 'testnet', topic: params.get('test') ?? params.get('topic') ?? '0.0.11738405' },
-  live: { network: 'mainnet', topic: params.get('live') },
+  live: { network: 'mainnet', topic: params.get('live') ?? LIVE_TOPIC },
 }
 
 type Scope = 'fund' | 'pod_a' | 'pod_b'

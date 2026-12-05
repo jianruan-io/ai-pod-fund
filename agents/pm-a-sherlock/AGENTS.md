@@ -1,7 +1,7 @@
 ---
 display_name: Sherlock - PM (INTP)
-owner: Jian
-computer: Jian's Mac
+owner: the operator
+computer: the operator's machine
 workspace: ~/ai-pod-fund-workspaces/test/pm-a-sherlock
 role: sherlock
 channels: [ai-pod-fund-test]
@@ -11,7 +11,7 @@ model: default
 trigger: workflow tick (workflows/tick.yaml), or @mention
 tools: [ai-pod-fund-paper]
 writes: paper trades on Polymarket; posts in #ai-pod-fund-test
-human_gate: none in paper mode; Jian decides before any real money
+human_gate: none in paper mode; the operator decides before any real money
 reviewed: 2026-12-05
 ---
 

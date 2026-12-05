@@ -216,8 +216,24 @@ export function createFundServer(deps: ServerDeps): Server {
   async function dispatch(name: ToolName, input: any) {
     const ok = (extra: Record<string, unknown>) => reply({ ok: true, mode, ...extra })
     switch (name) {
-      case 'polymarket_list_markets':
+      case 'polymarket_list_markets': {
+        if (mode === 'live' && config.live) {
+          // Only show markets the fund would let you buy: they must end early enough to settle before the deadline.
+          const now = Date.now()
+          const latestEnd = Date.parse(config.live.deadlineIso) - config.live.settleBufferHours * 3_600_000
+          const hours = Math.floor((latestEnd - now) / 3_600_000)
+          const liveInfo = { fund_deadline: config.live.deadlineIso, latest_market_end: new Date(latestEnd).toISOString(), now: new Date(now).toISOString() }
+          if (hours < 1) return ok({ markets: [], ...liveInfo, note: 'too close to the deadline: no market can settle in time' })
+          const within = Math.min(input.ending_within_hours ?? 168, hours, 168)
+          // Drop what is already decided (price near 0 or 1), thin books, and markets ending within the hour; keep the soonest of the rest.
+          const all = await polymarket.listMarkets({ query: input.query, limit: 100, endingWithinHours: within })
+          const markets = all
+            .filter((m) => m.yes_price >= 0.03 && m.yes_price <= 0.97 && m.liquidity_usd >= 5000 && Date.parse(m.end_date ?? '') > now + 3_600_000)
+            .slice(0, input.limit)
+          return ok({ ...liveInfo, markets })
+        }
         return ok({ markets: await polymarket.listMarkets({ query: input.query, limit: input.limit, endingWithinHours: input.ending_within_hours }) })
+      }
 
       case 'polymarket_get_orderbook':
         return ok({ ...(await polymarket.getOrderbook(input.token_id)) })
@@ -248,7 +264,7 @@ export function createFundServer(deps: ServerDeps): Server {
           if (!config.live || !deps.polymarketLive) return failure('BAD_INPUT', 'live Polymarket is not configured')
           if (input.side === 'buy') {
             const end = (await polymarket.getMarketEnd(input.token_id)) ?? null
-            const gate = checkLiveGate({ kind: 'buy', sizeUsd: input.size_usd, confidence: input.confidence, rationale: input.rationale, exposureUsd: exposureUsd(books), marketEndIso: end, now: new Date() }, config.live)
+            const gate = checkLiveGate({ kind: 'buy', sizeUsd: input.size_usd, confidence: input.confidence, rationale: input.rationale, exposureUsd: exposureUsd(books), marketEndIso: end, entryPrice: quote.price, heldShares: held?.shares ?? 0, now: new Date() }, config.live)
             if (!gate.ok) return veto(pod, gate.reason, { token_id: input.token_id, side: input.side, size_usd: input.size_usd, confidence: input.confidence, rationale: input.rationale })
           }
           await intent(pod, name, { token_id: input.token_id, side: input.side, size_usd: input.size_usd, confidence: input.confidence })
