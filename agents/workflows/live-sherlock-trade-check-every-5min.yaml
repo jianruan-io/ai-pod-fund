@@ -8,7 +8,7 @@
 # Create it from #ai-pod-fund-live in Buzz: Workflows -> Create workflow -> YAML tab -> paste this file.
 # Starts disabled. Run it once by hand, then turn it on. Buzz runs schedules on UTC. Turn it off before the deadline (Dec 6, 11:00 AM ET).
 name: "LIVE Sherlock: always keep a $1 trade working (every 5 min, standing order) - real money"
-description: "Every 5 minutes, Sherlock must place one $1 Polymarket trade unless he already holds 3 open positions or no 5/15-minute Up/Down market has 2+ minutes left. He picks by his Always act rules (15-minute preferred, late in the window, best chance minus price), says the model chance and price honestly, and the record labels it operator-directed."
+description: "Every 5 minutes, Sherlock must place one $1 Polymarket trade unless he already holds 3 open positions or no 15-minute Up/Down market has 2+ minutes left. He picks by his Always act rules (15-minute windows only, late in the window, best chance minus price), says the model chance and price honestly, and the record labels it operator-directed."
 enabled: false
 trigger:
   on: schedule
@@ -17,4 +17,4 @@ steps:
   - id: sherlock_places_standing_order_trade
     name: "Sherlock: place one $1 trade on the side most likely to win (standing operator order)"
     action: send_message
-    text: "@Sherlock - PM standing operator order (every 5 min): follow the Always act section of your AGENTS.md. Unless you already hold 3 open positions, place ONE $1 trade now, choosing the market and side exactly as your Always act section says (15-minute preferred, 5-minute allowed, 2 to 10 minutes left, best model chance minus price). Pass operator_note quoting this order. Do not skip because the edge is small. Say your model chance and the price honestly. Reply ONLY in the plain-English layout from your AGENTS.md (bold headings, no jargon)."
+    text: "@Sherlock - PM standing operator order (every 5 min): follow the Always act section of your AGENTS.md. Unless you already hold 3 open positions, place ONE $1 trade now, choosing the market and side exactly as your Always act section says (15-minute windows only, 2 to 8 minutes left, best model chance minus price). Pass operator_note quoting this order. Do not skip because the edge is small. Say your model chance and the price honestly. Reply ONLY in the plain-English layout from your AGENTS.md (bold headings, no jargon)."
