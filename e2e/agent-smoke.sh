@@ -7,7 +7,7 @@
 # (read from .env, which `pnpm env:fill` fills once from 1Password).
 set -euo pipefail
 
-ROLE="${1:-sherlock}"
+AGENT="${1:-sherlock}"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -19,7 +19,7 @@ trap 'rm -rf "$WORK"' EXIT
 LEDGER="$WORK/paper.jsonl"
 S="mcp__ai-pod-fund-paper__"
 
-case "$ROLE" in
+case "$AGENT" in
   sherlock)
     ENVJSON='"ROLE": "sherlock", "MODE": "paper", "LEDGER_PATH": "'"$LEDGER"'"'
     PROMPT='You are Sherlock, a trader. Using only the ai-pod-fund-paper tools: 1) list 20 Polymarket markets that end within 24 hours (ending_within_hours 24), 2) read the order book for the YES token of one market that has both a best bid and a best ask and a best bid above 0.005, 3) place ONE paper buy of size_usd 10 on that token, 4) call fund_get_scorecard. Then reply with one line: the market question, its end date, the fill price, the shares, and the scorecard net_pnl_usd.'
@@ -62,4 +62,4 @@ if ! grep -q "$EXPECT" "$LEDGER"; then
   echo "FAIL: the agent's session left no $EXPECT event in the ledger" >&2
   exit 1
 fi
-echo "PASS: the $ROLE agent's tool calls left the expected events in the ledger"
+echo "PASS: the $AGENT agent's tool calls left the expected events in the ledger"
