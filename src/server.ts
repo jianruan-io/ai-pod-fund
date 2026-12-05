@@ -356,7 +356,7 @@ export function createFundServer(deps: ServerDeps): Server {
 
 async function main(): Promise<void> {
   try {
-    process.loadEnvFile('.env')
+    process.loadEnvFile(new URL('../.env', import.meta.url))
   } catch {
     // no .env file: settings come from the environment
   }
