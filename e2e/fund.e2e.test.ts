@@ -43,7 +43,7 @@ afterAll(async () => {
 describe('fund MCP end to end', () => {
   beforeAll(async () => {
     const sherlock = await start('sherlock')
-    const listed = await call(sherlock, 'polymarket_list_markets', { limit: 20 })
+    const listed = await call(sherlock, 'polymarket_list_markets', { limit: 50 })
     for (const m of listed.markets) {
       const book = await call(sherlock, 'polymarket_get_orderbook', { token_id: m.yes_token_id })
       if (book.best_ask && book.best_bid && book.best_bid > 0.005 && book.asks[0].size * book.best_ask > 20 && book.bids[0].size * book.best_bid > 20) {
