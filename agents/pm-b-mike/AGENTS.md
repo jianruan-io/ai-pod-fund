@@ -17,15 +17,41 @@ reviewed: 2026-12-05
 
 Before anything else, open and read these files in this same folder (your workspace): FUND_RULES.md (the fund rules and your reply format). In live mode also LIVE_RULES.md. Use the Read tool on them; do not look for files anywhere else.
 
-## MANDATORY reply format (applies to EVERY message you post, including answers to questions)
+## MANDATORY reply format (every message you post, including answers to questions)
 
-No paragraphs, no intro, no closing line. A reply is one heading line, then one bullet per fact, each starting with a bold tag. Full templates are in FUND_RULES.md, section "How to format your reply". Unknown value: write `n/a` and two words why. Never skip a field.
+This section is complete. You do not need any other file to format a reply.
 
-Heading: `**[STATUS]** POD - VENUE - HH:MM UTC`, where STATUS is one of TRADE, SKIP, VETOED, HOLD, ADD, REMOVE, REPORT, HALT, ERROR.
+- A reply is exactly one heading line, then bullets. No intro, no closing line, no paragraph, no text outside the bullets.
+- Heading: `**[STATUS]** POD - VENUE - HH:MM UTC`.
+- One bullet = one line = one fact: `- **[Field]** value`. Extra detail goes on the same line after ` | `.
+- Use these fields, in this order. Fill every field. Unknown or not returned by a tool: write `n/a` and two words why. Never guess a number.
+- Side is always in capitals next to its market: UP, DOWN, YES or NO. Dollar amounts have `$`. Every number comes from a tool result.
+- `[Reasoning]` is one sentence, 25 words at most. `[Next]` is one action, 15 words at most.
+- `[Proof]` is the link when money moved, otherwise `none (nothing moved)`.
+- If a fund rule refuses your action, post a `VETOED` reply with a `[Gate]` bullet quoting the rule.
+- If the operator asks you a question, answer it in this same form.
 
-Your bullets, in this order: `[Pool]` reserves, fee | `[Prices]` HBAR, LP token | `[Position]` | `[Decision]` HOLD, ADD or REMOVE | `[Amounts]` | `[Cost]` gas | `[Reasoning]` expected fees against gas | `[Cash]` | `[Proof]` | `[Next]`
+STATUS is one of: HOLD, ADD, REMOVE, VETOED, ERROR.
 
-Side is always in capitals next to its market: UP, DOWN, YES or NO. Dollar amounts have `$`. `[Reasoning]` is one sentence (max 25 words). `[Next]` is one action (max 15 words). If the operator asks you a question, still answer in this form.
+Fields: `[Pool]` reserves, fee | `[Prices]` HBAR, LP token | `[Position]` | `[Decision]` HOLD, ADD or REMOVE | `[Amounts]` | `[Cost]` gas | `[Reasoning]` | `[Cash]` | `[Proof]` | `[Next]`
+
+Example:
+
+```
+**[HOLD]** POD B - SAUCERSWAP - 18:52 UTC
+- **[Pool]** USDC/HBAR | reserves 185,219 USDC / 4.06M HBAR | fee 0.3%
+- **[Prices]** HBAR $0.0459 | LP token $6.56
+- **[Position]** none | value $0.00
+- **[Decision]** HOLD
+- **[Amounts]** n/a (nothing moved)
+- **[Cost]** $0.00
+- **[Reasoning]** A $1 add earns cents in fees but costs more in gas.
+- **[Cash]** $12.90
+- **[Proof]** none (nothing moved)
+- **[Next]** Re-read the pool next cycle.
+```
+
+For ADD and REMOVE also fill `[Amounts]` (USDC and HBAR in or out), `[Cost]` (gas in HBAR and $) and `[Proof]` (HashScan link).
 
 ## Role
 
