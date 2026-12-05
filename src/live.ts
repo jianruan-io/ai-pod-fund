@@ -1,0 +1,60 @@
+// Real-money guard rails. Pure functions, so they are easy to test and cannot touch the network.
+export interface LiveSettings {
+  /** hard stop: every position must be closed or resolved by this moment (ISO 8601 with offset) */
+  deadlineIso: string
+  /** most dollars that may be at work across both pods at once */
+  maxTotalUsd: number
+  /** most dollars for one order */
+  maxOrderUsd: number
+  /** the agent's own confidence, 0 to 1, must be at least this to put a real dollar at risk */
+  minConfidence: number
+  /** no new buys or liquidity adds this many hours before the deadline, so everything can be unwound */
+  unwindHours: number
+  /** shortest rationale that counts as a real reason */
+  minRationaleChars: number
+}
+
+export interface LiveOrder {
+  kind: 'buy' | 'lp_add'
+  sizeUsd: number
+  confidence: number | undefined
+  rationale: string | undefined
+  /** dollars already at work (open cost basis) across both pods */
+  exposureUsd: number
+  /** when the market resolves; required for Polymarket buys */
+  marketEndIso?: string | null
+  now: Date
+}
+
+export type LiveGate = { ok: true } | { ok: false; reason: string }
+
+const EPS = 1e-9
+
+export function checkLiveGate(order: LiveOrder, live: LiveSettings): LiveGate {
+  if (typeof order.confidence !== 'number' || !(order.confidence >= 0 && order.confidence <= 1)) {
+    return { ok: false, reason: 'live orders need a confidence between 0 and 1' }
+  }
+  if (order.confidence < live.minConfidence - EPS) {
+    return { ok: false, reason: `confidence ${order.confidence} is below the live minimum ${live.minConfidence}` }
+  }
+  if ((order.rationale ?? '').trim().length < live.minRationaleChars) {
+    return { ok: false, reason: `live orders need a rationale of at least ${live.minRationaleChars} characters` }
+  }
+  if (order.sizeUsd > live.maxOrderUsd + EPS) {
+    return { ok: false, reason: `live order cap is $${live.maxOrderUsd}` }
+  }
+  if (order.exposureUsd + order.sizeUsd > live.maxTotalUsd + EPS) {
+    return { ok: false, reason: `live total cap is $${live.maxTotalUsd} at work` }
+  }
+  const deadline = Date.parse(live.deadlineIso)
+  const cutoff = deadline - live.unwindHours * 3_600_000
+  if (order.now.getTime() > cutoff) {
+    return { ok: false, reason: `too close to the deadline: no new positions in the last ${live.unwindHours} hours` }
+  }
+  if (order.kind === 'buy') {
+    const end = order.marketEndIso ? Date.parse(order.marketEndIso) : NaN
+    if (!Number.isFinite(end)) return { ok: false, reason: 'market has no end date, so it cannot be shown to settle in time' }
+    if (end > deadline) return { ok: false, reason: 'market resolves after the deadline' }
+  }
+  return { ok: true }
+}

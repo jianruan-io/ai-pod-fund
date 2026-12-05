@@ -220,12 +220,12 @@ const toUnits = (x: number, decimals: number) => BigInt(Math.floor(x * 10 ** dec
 const fromUnits = (x: bigint, decimals: number) => Number(x) / 10 ** decimals
 
 export function createHederaSaucerExecutor(
-  hedera: { accountId: string; privateKey: string },
+  hedera: { accountId: string; privateKey: string; network?: 'testnet' | 'mainnet' },
   saucer: SaucerSettings,
   mirrorUrl: string,
-  whbarTokenId = WHBAR_TOKEN_TESTNET,
+  whbarTokenId = saucer.whbarTokenId || WHBAR_TOKEN_TESTNET,
 ): SaucerExecutor & { close(): void } {
-  const client = Client.forTestnet()
+  const client = hedera.network === 'mainnet' ? Client.forMainnet() : Client.forTestnet()
   const account = AccountId.fromString(hedera.accountId)
   client.setOperator(account, PrivateKey.fromStringECDSA(hedera.privateKey))
   const router = ContractId.fromString(saucer.routerContractId)

@@ -9,6 +9,8 @@ import { createHcsMirror, type HcsMirror } from './hcs.js'
 import { Ledger, replay } from './ledger.js'
 import { assertDepth, feeUsd, quoteOrder } from './paper-broker.js'
 import { PolymarketClient } from './venues/polymarket.js'
+import { createPolymarketLive, type PolymarketLive } from './venues/polymarket-live.js'
+import { checkLiveGate } from './live.js'
 import { PythClient } from './venues/pyth.js'
 import { createHederaSaucerExecutor, SaucerSwapClient } from './venues/saucerswap.js'
 import { checkOrder, drawdownPct } from './risk.js'
@@ -26,6 +28,8 @@ export interface ServerDeps {
   pyth: PythClient
   saucer: SaucerSwapClient
   mirror: HcsMirror
+  /** sends real Polymarket orders; only used in live mode */
+  polymarketLive?: PolymarketLive
   sha256?: Sha256
 }
 
@@ -42,9 +46,10 @@ const SCHEMAS = {
     side: z.enum(['buy', 'sell']),
     size_usd: z.number().positive(),
     rationale: z.string().max(500).optional(),
+    confidence: z.number().min(0).max(1).optional(),
   }),
   saucerswap_get_pool_state: z.object({}),
-  saucerswap_add_liquidity: z.object({ budget_usd: z.number().positive(), rationale: z.string().max(500).optional() }),
+  saucerswap_add_liquidity: z.object({ budget_usd: z.number().positive(), rationale: z.string().max(500).optional(), confidence: z.number().min(0).max(1).optional() }),
   saucerswap_remove_liquidity: z.object({ lp_tokens: z.number().positive(), rationale: z.string().max(500).optional() }),
   pyth_pay_price_update: z.object({ rationale: z.string().max(500).optional() }),
   fund_get_positions: z.object({ pod: podEnum.optional() }),
@@ -56,9 +61,9 @@ const SCHEMAS = {
 const DESCRIPTIONS: Record<ToolName, string> = {
   polymarket_list_markets: 'List active Polymarket Yes/No markets, highest volume first. Optional text filter on the question. Set ending_within_hours (1 to 168) to list only markets that end in that window, soonest first.',
   polymarket_get_orderbook: 'Read the live order book for one outcome token: best bid, best ask, mid and the best 10 levels per side.',
-  polymarket_place_order: 'Buy or sell shares of one outcome token at the best live price. size_usd is the dollar size. Paper mode fills are simulated.',
+  polymarket_place_order: 'Buy or sell shares of one outcome token at the best live price. size_usd is the dollar size. Paper mode fills are simulated. In live mode this spends real money: you must pass confidence (0 to 1, your honest probability the trade wins) and a rationale of at least 40 characters, and the market must resolve before the fund deadline.',
   saucerswap_get_pool_state: 'Read the SaucerSwap USDC/HBAR pool: reserves, LP supply, HBAR price and the value of one LP token in USD.',
-  saucerswap_add_liquidity: 'Add liquidity to the SaucerSwap USDC/HBAR pool with a USD budget: swaps half to USDC, then deposits both sides. Sends real Hedera transactions.',
+  saucerswap_add_liquidity: 'Add liquidity to the SaucerSwap USDC/HBAR pool with a USD budget: swaps half to USDC, then deposits both sides. Sends real Hedera transactions. In live mode pass confidence (0 to 1) and a rationale of at least 40 characters.',
   saucerswap_remove_liquidity: 'Remove liquidity from the SaucerSwap USDC/HBAR pool by burning lp_tokens. Sends a real Hedera transaction.',
   pyth_pay_price_update: 'Pay the Pyth update fee in HBAR on Hedera testnet to post the HBAR/USD price. Booked as a cost.',
   fund_get_positions: "Show a pod's cash and open positions.",
@@ -75,6 +80,7 @@ const failure = (code: string, message: string) => reply({ ok: false, error: { c
 
 export function createFundServer(deps: ServerDeps): Server {
   const { config, ledger, polymarket, pyth, saucer, mirror } = deps
+  const network = config.hedera?.network === 'mainnet' ? 'mainnet' : 'testnet'
   const mode = config.mode
   const role = config.role
   const allowed = new Set<ToolName>(toolsFor(role))
@@ -155,7 +161,7 @@ export function createFundServer(deps: ServerDeps): Server {
 
   const hashscan = (txId: string) => {
     const [account, ts] = txId.split('@')
-    return `https://hashscan.io/testnet/transaction/${account}-${(ts ?? '').replace('.', '-')}`
+    return `https://hashscan.io/${network}/transaction/${account}-${(ts ?? '').replace('.', '-')}`
   }
 
   async function settleOpenPositions(): Promise<void> {
@@ -200,6 +206,13 @@ export function createFundServer(deps: ServerDeps): Server {
     return failure('VETOED', reason)
   }
 
+  /** Dollars at work across both pods: open Polymarket cost plus open liquidity cost. */
+  const exposureUsd = (books: ReturnType<typeof replay>) =>
+    (['pod_a', 'pod_b'] as Pod[]).reduce(
+      (sum, p) => sum + books.pods[p].positions.reduce((a, x) => a + x.shares * x.avgPrice, 0) + books.pods[p].lp.reduce((a, x) => a + x.costUsd, 0),
+      0,
+    )
+
   async function dispatch(name: ToolName, input: any) {
     const ok = (extra: Record<string, unknown>) => reply({ ok: true, mode, ...extra })
     switch (name) {
@@ -230,11 +243,26 @@ export function createFundServer(deps: ServerDeps): Server {
         if (!risk.ok) return veto(pod, risk.reason, { token_id: input.token_id, side: input.side, size_usd: input.size_usd, rationale: input.rationale })
         assertDepth(book, input.side, quote.shares)
         const market = await polymarket.getMarketByToken(input.token_id)
+        let liveFill: { orderId: string; txHashes: string[] } | undefined
+        if (mode === 'live') {
+          if (!config.live || !deps.polymarketLive) return failure('BAD_INPUT', 'live Polymarket is not configured')
+          if (input.side === 'buy') {
+            const end = (await polymarket.getMarketEnd(input.token_id)) ?? null
+            const gate = checkLiveGate({ kind: 'buy', sizeUsd: input.size_usd, confidence: input.confidence, rationale: input.rationale, exposureUsd: exposureUsd(books), marketEndIso: end, now: new Date() }, config.live)
+            if (!gate.ok) return veto(pod, gate.reason, { token_id: input.token_id, side: input.side, size_usd: input.size_usd, confidence: input.confidence, rationale: input.rationale })
+          }
+          await intent(pod, name, { token_id: input.token_id, side: input.side, size_usd: input.size_usd, confidence: input.confidence })
+          const maxSlip = 0.03
+          liveFill =
+            input.side === 'buy'
+              ? await deps.polymarketLive.buy({ tokenId: input.token_id, usd: input.size_usd, maxPrice: Math.min(0.99, round(quote.price + maxSlip)) })
+              : await deps.polymarketLive.sell({ tokenId: input.token_id, shares: quote.shares, minPrice: Math.max(0.01, round(quote.price - maxSlip)) })
+        }
         const mark = book.mid ?? quote.price
         const equityAfter = equity + (input.side === 'buy' ? quote.shares * mark - quote.costUsd : quote.costUsd - quote.shares * mark)
         const fill = await record({
           pod, type: 'fill',
-          data: { kind: 'prediction_trade', side: input.side, token_id: input.token_id, market_id: market.market_id, question: market.question, outcome: market.outcome, price: quote.price, shares: quote.shares, cost_usd: quote.costUsd, equity_usd: equityAfter, rationale: input.rationale },
+          data: { kind: 'prediction_trade', side: input.side, token_id: input.token_id, market_id: market.market_id, question: market.question, outcome: market.outcome, price: quote.price, shares: quote.shares, cost_usd: quote.costUsd, equity_usd: equityAfter, rationale: input.rationale, ...(liveFill ? { confidence: input.confidence, polymarket_order_id: liveFill.orderId, polygon_tx_hashes: liveFill.txHashes, polygonscan_urls: liveFill.txHashes.map((h) => `https://polygonscan.com/tx/${h}`) } : {}) },
         })
         let finalEquity = equityAfter
         if (config.feeBps > 0) {
@@ -243,7 +271,7 @@ export function createFundServer(deps: ServerDeps): Server {
           await record({ pod, type: 'cost', data: { kind: 'fee', amount_usd: fee, equity_usd: finalEquity } })
         }
         await writeStateChange(pod, statusBefore, finalEquity)
-        return ok({ order_id: fill.id, status: 'filled', simulated: true, pod, token_id: input.token_id, side: input.side, price: quote.price, shares: quote.shares, cost_usd: quote.costUsd, filled_at: fill.ts })
+        return ok({ order_id: liveFill?.orderId ?? fill.id, status: 'filled', simulated: mode !== 'live', ...(liveFill ? { polygonscan_urls: liveFill.txHashes.map((h) => `https://polygonscan.com/tx/${h}`) } : {}), pod, token_id: input.token_id, side: input.side, price: quote.price, shares: quote.shares, cost_usd: quote.costUsd, filled_at: fill.ts })
       }
 
       case 'saucerswap_get_pool_state':
@@ -265,6 +293,10 @@ export function createFundServer(deps: ServerDeps): Server {
         )
         if (!risk.ok) return veto(pod, risk.reason, { tool: name, budget_usd: input.budget_usd, rationale: input.rationale })
         const state = await saucer.getPoolState()
+        if (mode === 'live' && config.live) {
+          const gate = checkLiveGate({ kind: 'lp_add', sizeUsd: input.budget_usd, confidence: input.confidence, rationale: input.rationale, exposureUsd: exposureUsd(books), now: new Date() }, config.live)
+          if (!gate.ok) return veto(pod, gate.reason, { tool: name, budget_usd: input.budget_usd, confidence: input.confidence, rationale: input.rationale })
+        }
         await intent(pod, name, { budget_usd: input.budget_usd })
         const result = await saucer.addLiquidity(input.budget_usd)
         const costUsd = result.hbar_spent * state.hbar_price_usd
@@ -277,7 +309,7 @@ export function createFundServer(deps: ServerDeps): Server {
         const finalEquity = equityAfterFill - gasUsd
         await record({ pod, type: 'cost', data: { kind: 'gas', amount_usd: gasUsd, fee_hbar: result.fee_hbar, tx_ids: result.tx_ids, equity_usd: finalEquity } })
         await writeStateChange(pod, statusBefore, finalEquity)
-        return ok({ simulated: false, network: 'hedera-testnet', pod, pool_contract_id: state.pool_contract_id, lp_tokens: result.lp_tokens, usdc_amount: result.usdc_amount, hbar_amount: result.hbar_amount, cost_usd: costUsd, fee_hbar: result.fee_hbar, tx_ids: result.tx_ids, hashscan_urls: result.tx_ids.map(hashscan) })
+        return ok({ simulated: false, network: `hedera-${network}`, pod, pool_contract_id: state.pool_contract_id, lp_tokens: result.lp_tokens, usdc_amount: result.usdc_amount, hbar_amount: result.hbar_amount, cost_usd: costUsd, fee_hbar: result.fee_hbar, tx_ids: result.tx_ids, hashscan_urls: result.tx_ids.map(hashscan) })
       }
 
       case 'saucerswap_remove_liquidity': {
@@ -309,10 +341,11 @@ export function createFundServer(deps: ServerDeps): Server {
         const finalEquity = equityAfterFill - gasUsd
         await record({ pod, type: 'cost', data: { kind: 'gas', amount_usd: gasUsd, fee_hbar: result.fee_hbar, tx_ids: result.tx_ids, equity_usd: finalEquity } })
         await writeStateChange(pod, statusBefore, finalEquity)
-        return ok({ simulated: false, network: 'hedera-testnet', pod, pool_contract_id: state.pool_contract_id, lp_tokens: input.lp_tokens, usdc_out: result.usdc_out, hbar_out: result.hbar_out, proceeds_usd: proceedsUsd, fee_hbar: result.fee_hbar, tx_ids: result.tx_ids, hashscan_urls: result.tx_ids.map(hashscan) })
+        return ok({ simulated: false, network: `hedera-${network}`, pod, pool_contract_id: state.pool_contract_id, lp_tokens: input.lp_tokens, usdc_out: result.usdc_out, hbar_out: result.hbar_out, proceeds_usd: proceedsUsd, fee_hbar: result.fee_hbar, tx_ids: result.tx_ids, hashscan_urls: result.tx_ids.map(hashscan) })
       }
 
       case 'pyth_pay_price_update': {
+        if (mode === 'live') return failure('BAD_INPUT', 'the Pyth update is a testnet tool and is switched off in live mode')
         const pod: Pod = 'pod_b'
         await intent(pod, name, {})
         const result = await pyth.payUpdate()
@@ -401,7 +434,8 @@ export function createFundServer(deps: ServerDeps): Server {
 
 async function main(): Promise<void> {
   try {
-    process.loadEnvFile(new URL('../.env', import.meta.url))
+    // real-money keys live in .env.live, apart from the test .env, and only a live server loads them
+    process.loadEnvFile(new URL(process.env.MODE === 'live' ? '../.env.live' : '../.env', import.meta.url))
   } catch {
     // no .env file: settings come from the environment
   }
@@ -436,6 +470,7 @@ async function main(): Promise<void> {
       config.hedera ? [config.hedera.privateKey] : [],
     ),
     mirror: createHcsMirror(config.hedera),
+    polymarketLive: config.polymarketLive ? createPolymarketLive(config.polymarketLive) : undefined,
   })
   await server.connect(new StdioServerTransport())
 }

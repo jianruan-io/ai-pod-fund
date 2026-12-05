@@ -1,0 +1,32 @@
+import { describe, it, expect } from 'vitest'
+import { checkLiveGate, type LiveOrder, type LiveSettings } from '../../live.js'
+
+const live: LiveSettings = { deadlineIso: '2026-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, minRationaleChars: 40 }
+const base: LiveOrder = {
+  kind: 'buy', sizeUsd: 2, confidence: 0.9, rationale: 'The market ends today and the price has not caught up with the news.',
+  exposureUsd: 0, marketEndIso: '2026-12-06T10:00:00Z', now: new Date('2026-12-05T10:00:00Z'),
+}
+
+describe('live gate', () => {
+  it('lets a confident, explained, small buy on a market that resolves in time', () => {
+    expect(checkLiveGate(base, live)).toEqual({ ok: true })
+  })
+  it.each([
+    ['no confidence', { confidence: undefined }, /confidence between 0 and 1/],
+    ['low confidence', { confidence: 0.79 }, /below the live minimum/],
+    ['thin rationale', { rationale: 'sure' }, /rationale/],
+    ['over the order cap', { sizeUsd: 2.5 }, /order cap/],
+    ['over the total cap', { exposureUsd: 9.5 }, /total cap/],
+    ['inside the unwind window', { now: new Date('2026-12-06T14:00:00Z') }, /deadline/],
+    ['market with no end date', { marketEndIso: null }, /no end date/],
+    ['market that resolves after the deadline', { marketEndIso: '2026-12-07T00:00:00Z' }, /after the deadline/],
+  ] as const)('refuses %s', (_n, patch, reason) => {
+    const r = checkLiveGate({ ...base, ...patch }, live)
+    expect(r.ok).toBe(false)
+    expect(r.ok === false && r.reason).toMatch(reason)
+  })
+  it('does not need a market end for liquidity, but still needs confidence', () => {
+    expect(checkLiveGate({ ...base, kind: 'lp_add', marketEndIso: undefined }, live)).toEqual({ ok: true })
+    expect(checkLiveGate({ ...base, kind: 'lp_add', confidence: 0.5 }, live).ok).toBe(false)
+  })
+})
