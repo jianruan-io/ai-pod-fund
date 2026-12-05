@@ -23,6 +23,13 @@ const value = (name: string) => {
 const slug = value('slug')
 const side = value('side')
 const amount = Math.min(Number(value('amount') ?? '1'), CAP_USD)
+// --shares N buys an exact number of shares (a limit order) instead of a dollar amount.
+const sharesWanted = value('shares') === undefined ? undefined : Number(value('shares'))
+const maxPriceCap = Number(value('max-price') ?? '0.9')
+if (sharesWanted !== undefined && (!Number.isFinite(sharesWanted) || sharesWanted < 1 || sharesWanted * maxPriceCap > CAP_USD)) {
+  console.error(`--shares must be at least 1 and shares x max price (${maxPriceCap}) must stay under the $${CAP_USD} cap.`)
+  process.exit(1)
+}
 const execute = flag('execute')
 const key = process.env.POLYMARKET_PRIVATE_KEY
 const wallet = process.env.POLYMARKET_WALLET_ADDRESS
@@ -86,7 +93,11 @@ console.log(`MARKET : ${market.question ?? slug}`)
 console.log(`LINK   : https://polymarket.com/event/${slug}`)
 console.log(`BET ON : ${picked.label.toUpperCase()}   (price ${picked.price} per share; pays $1 per share if ${picked.label} wins)`)
 console.log(`AGAINST: ${other.label} (price ${other.price})`)
-console.log(`SPEND  : up to $${amount.toFixed(2)} (cap $${CAP_USD})`)
+console.log(
+  sharesWanted !== undefined
+    ? `SIZE   : exactly ${sharesWanted} share${sharesWanted === 1 ? '' : 's'}, at most ${maxPriceCap} each (up to $${(sharesWanted * maxPriceCap).toFixed(2)} plus fee)`
+    : `SPEND  : up to $${amount.toFixed(2)} (cap $${CAP_USD})`,
+)
 console.log(`MODE   : ${execute ? 'REAL ORDER, real money' : 'dry run, nothing is placed'}`)
 console.log('===============================================')
 console.log('')
@@ -111,14 +122,18 @@ if (!execute) {
 
 await client.setupTradingApprovals()
 // Fill-and-kill orders die if the book moves between the quote and the order, so allow 5 cents of slippage over the live price.
-const livePrice = await client.estimateMarketPrice({ assetId, side: OrderSide.BUY, amount: Number(amount.toFixed(2)) })
-const maxPrice = Math.min(Number(value('max-price') ?? '0.9'), livePrice + 0.05)
+const livePrice = sharesWanted !== undefined ? Number(asks[0]!.price) : await client.estimateMarketPrice({ assetId, side: OrderSide.BUY, amount: Number(amount.toFixed(2)) })
+const maxPrice = Math.min(maxPriceCap, livePrice + 0.05)
 if (livePrice > maxPrice) {
   console.error(`Live price ${livePrice.toFixed(3)} is above the max price ${maxPrice.toFixed(3)} (--max-price, default 0.9). Nothing was placed.`)
   process.exit(1)
 }
 console.log(`live price ${livePrice.toFixed(3)}, will accept up to ${maxPrice.toFixed(3)}`)
-const response = await client.placeMarketOrder({ assetId, side: OrderSide.BUY, amount: amount.toFixed(2), maxPrice: maxPrice.toFixed(3) })
+// With --shares the limit price sits at the cap, so it fills right away against asks at or below it; any unfilled rest is cancelled below.
+const response =
+  sharesWanted !== undefined
+    ? await client.placeLimitOrder({ assetId, side: OrderSide.BUY, price: maxPrice.toFixed(2), size: sharesWanted })
+    : await client.placeMarketOrder({ assetId, side: OrderSide.BUY, amount: amount.toFixed(2), maxPrice: maxPrice.toFixed(3) })
 if (!response.ok) {
   console.error(`order rejected: ${response.message}`)
   process.exit(1)
@@ -133,6 +148,11 @@ console.log(`status : ${response.status}`)
 console.log(shares > 0 ? `bought : ${shares} ${picked.label.toUpperCase()} shares for $${spent}  =>  average price ${(spent / shares).toFixed(4)} per share` : 'bought : nothing matched at placement (no fill yet)')
 console.log('======================================================')
 console.log('')
+if (sharesWanted !== undefined && shares < sharesWanted) {
+  // a limit order rests on the book when it is not fully filled: pull the rest so nothing fills later by surprise
+  await client.cancelOrder({ orderId: response.orderId })
+  console.log(`Wanted ${sharesWanted}, got ${shares}. The unfilled rest was cancelled.`)
+}
 
 const hashes = await client.waitForOrderFillSettlement(response)
 for (const h of hashes) console.log(`settled: https://polygonscan.com/tx/${h}`)
