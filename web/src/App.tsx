@@ -76,10 +76,6 @@ export function App() {
     <div className="app">
       <aside className="side">
         <div className="brand">AI Pod Fund</div>
-        <div className="seg" role="tablist" aria-label="Environment">
-          <button role="tab" aria-selected={env === 'test'} className={env === 'test' ? 'on' : ''} onClick={() => pick('test')}>Test</button>
-          <button role="tab" aria-selected={env === 'live'} className={env === 'live' ? 'on' : ''} onClick={() => pick('live')}>Live</button>
-        </div>
         <nav>
           {SECTIONS.map(([id, label]) => (
             <a key={id} href={`#${id}`}>{label}</a>
@@ -101,6 +97,10 @@ export function App() {
         </dl>
       </aside>
       <main className="main">
+        <div className="seg" role="tablist" aria-label="Environment">
+          <button role="tab" aria-selected={env === 'test'} className={env === 'test' ? 'on' : ''} onClick={() => pick('test')}>Test</button>
+          <button role="tab" aria-selected={env === 'live'} className={env === 'live' ? 'on' : ''} onClick={() => pick('live')}>Live</button>
+        </div>
         {!TOPIC && <div className="notice">Live has no mainnet topic yet. Nothing has traded with real money. Open with <code>?live=0.0.N</code> once the live topic exists.</div>}
         {error && <div className="notice bad">Topic unreachable: {error}</div>}
         {TOPIC && !view && !error && <div className="notice">Reading topic…</div>}
