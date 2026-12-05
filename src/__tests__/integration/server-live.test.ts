@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { createMock, type DeepMocked } from '@golevelup/ts-vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -27,7 +27,7 @@ describe('fund server in live mode', () => {
   async function start() {
     const config = buildConfig({
       mode: 'live', orderCapPct: 40, fundBankrollUsd: 10, podStartUsd: { pod_a: 5, pod_b: 5 }, ledgerPath: join(dir, 'live.jsonl'),
-      live: { deadlineIso: '2099-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, settleBufferHours: 6, minEdge: 0.03, minEntryPrice: 0.3, maxEntryPrice: 0.96, minRationaleChars: 40, minBalanceUsd: 5 },
+      live: { deadlineIso: '2099-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, settleBufferHours: 6, minEdge: 0.03, minEntryPrice: 0.3, maxEntryPrice: 0.96, minRationaleChars: 40, minBalanceUsd: 5, startAtIso: '2026-01-01T00:00:00Z' },
     })
     const ledger = new Ledger(config.ledgerPath)
     ledger.append({ role: 'tywin', mode: 'live', pod: 'pod_a', type: 'allocation', data: { amount_usd: 5, previous_usd: 0, equity_usd: 5 } })
@@ -111,6 +111,16 @@ describe('fund server in live mode', () => {
     const c = await start()
     const res = JSON.parse(((await c.callTool({ name: 'fund_get_positions', arguments: {} })) as any).content[0].text)
     expect(res.wallets).toMatchObject({ polymarket_wallet_usd: 13.4, hedera_wallet_usd: 50, reserve_usd: 5 })
+  })
+
+  it('leaves a pre-launch event out of the books', async () => {
+    const c = await start()
+    // a mark stamped before the launch snapshot, with an invented baseline
+    appendFileSync(join(dir, 'live.jsonl'), `${JSON.stringify({ id: 'old', ts: '2025-12-05T18:10:41.425Z', role: 'tywin', mode: 'live', pod: null, type: 'mark', data: { marks: {}, equity_usd: { pod_a: 14, pod_b: 8 } } })}\n`)
+    const res = JSON.parse(((await c.callTool({ name: 'fund_get_positions', arguments: {} })) as any).content[0].text)
+    const cash = res.pods.map((p: any) => p.cash_usd)
+    expect(cash).not.toContain(14)
+    expect(cash).not.toContain(8)
   })
 
   it('vetoes a market that resolves after the deadline', async () => {

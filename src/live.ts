@@ -21,6 +21,8 @@ export interface LiveSettings {
   minRationaleChars: number
   /** every wallet must keep at least this many dollars after an order: a reserve that no agent may spend */
   minBalanceUsd: number
+  /** events stamped before this moment are pre-launch and are left out of the books (they stay in the chain) */
+  startAtIso?: string
 }
 
 export interface LiveOrder {

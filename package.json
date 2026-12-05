@@ -28,7 +28,8 @@
     "worktree": "bash scripts/new-worktree.sh",
     "polymarket:env": "op inject -i .env.polymarket.example -o .env.polymarket --force",
     "polymarket:test": "tsx scripts/polymarket-test.ts",
-    "live:balances": "tsx scripts/live-balances.ts"
+    "live:balances": "tsx scripts/live-balances.ts",
+    "mainnet:swap-test": "tsx scripts/mainnet-swap-test.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.91.0",
