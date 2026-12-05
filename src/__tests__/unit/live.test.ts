@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { checkLiveGate, type LiveOrder, type LiveSettings } from '../../live.js'
 
-const live: LiveSettings = { deadlineIso: '2026-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, minRationaleChars: 40 }
+const live: LiveSettings = { deadlineIso: '2026-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, settleBufferHours: 6, minRationaleChars: 40 }
 const base: LiveOrder = {
   kind: 'buy', sizeUsd: 2, confidence: 0.9, rationale: 'The market ends today and the price has not caught up with the news.',
   exposureUsd: 0, marketEndIso: '2026-12-06T10:00:00Z', now: new Date('2026-12-05T10:00:00Z'),
@@ -19,6 +19,7 @@ describe('live gate', () => {
     ['over the total cap', { exposureUsd: 9.5 }, /total cap/],
     ['inside the unwind window', { now: new Date('2026-12-06T14:00:00Z') }, /deadline/],
     ['market with no end date', { marketEndIso: null }, /no end date/],
+    ['market too close to the deadline to settle', { marketEndIso: '2026-12-06T12:00:00Z' }, /settle in time/],
     ['market that resolves after the deadline', { marketEndIso: '2026-12-07T00:00:00Z' }, /after the deadline/],
   ] as const)('refuses %s', (_n, patch, reason) => {
     const r = checkLiveGate({ ...base, ...patch }, live)

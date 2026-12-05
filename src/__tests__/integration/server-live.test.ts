@@ -25,7 +25,7 @@ describe('fund server in live mode', () => {
   async function start() {
     const config = buildConfig({
       mode: 'live', orderCapPct: 40, fundBankrollUsd: 10, podStartUsd: { pod_a: 5, pod_b: 5 }, ledgerPath: join(dir, 'live.jsonl'),
-      live: { deadlineIso: '2099-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, minRationaleChars: 40 },
+      live: { deadlineIso: '2099-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, settleBufferHours: 6, minRationaleChars: 40 },
     })
     const ledger = new Ledger(config.ledgerPath)
     ledger.append({ role: 'tywin', mode: 'live', pod: 'pod_a', type: 'allocation', data: { amount_usd: 5, previous_usd: 0, equity_usd: 5 } })

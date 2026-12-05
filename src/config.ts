@@ -79,6 +79,7 @@ export function loadConfig(env: Env): Config {
       maxOrderUsd: num(env, 'LIVE_MAX_ORDER_USD', 2),
       minConfidence: num(env, 'LIVE_MIN_CONFIDENCE', 0.8),
       unwindHours: num(env, 'LIVE_UNWIND_HOURS', 3),
+      settleBufferHours: num(env, 'LIVE_SETTLE_BUFFER_HOURS', 6),
       minRationaleChars: num(env, 'LIVE_MIN_RATIONALE_CHARS', 40),
     }
     if (role === 'sherlock') polymarketLive = { privateKey: env.POLYMARKET_PRIVATE_KEY as string, walletAddress: env.POLYMARKET_WALLET_ADDRESS as string }

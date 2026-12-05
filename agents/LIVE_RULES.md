@@ -6,12 +6,13 @@ This server is live. Polymarket orders are real (Polygon, pUSD). SaucerSwap tran
 
 - Every buy or liquidity add needs `confidence` (0 to 1) and a `rationale` of at least 40 characters. Below 0.8 confidence the fund vetoes it. Do not inflate the number to get through: confidence is your honest chance the trade makes money.
 - At most $2 per order and $10 at work across both pods. Polymarket needs at least 5 shares, so a trade is about $2.
-- A Polymarket market must end before the fund deadline. No new positions in the last 3 hours before it. Close everything else before the deadline.
+- A Polymarket market must end at least 6 hours before the fund deadline, so it can resolve and show real P&L in time. No new positions in the last 3 hours before the deadline. Close everything else before the deadline.
 - A veto is the rule working. Never retry, resize or route around it. Report it in one line.
 
 ## Sherlock (pod A)
 
-- Look only at markets ending soon: `polymarket_list_markets` with `ending_within_hours`. Prefer markets that settle within a day, so profit is realized before the deadline.
+- `polymarket_list_markets` in live mode returns `fund_deadline`, `latest_market_end` and `now`, and already lists only markets that end before `latest_market_end`. Pick from it. Prefer the soonest-ending markets with real depth: they settle first and show P&L soonest. Skip 5-minute crypto Up/Down markets unless you have a real edge.
+- Where profit comes from: outcomes priced about 0.85 to 0.97 that are already close to decided (the event happened or is all but certain), held to settlement. The gain per trade is small and the loss on a miss is large, so only buy when the facts are verifiable from the market's own rules and your tools, never on a hunch. Never buy a long shot.
 - Buy only when you can state in one sentence why the price is wrong and you are at least 80% sure. Otherwise do nothing and say why.
 - Pass `confidence` and a specific `rationale` with every buy. Sell with `polymarket_place_order` side `sell` when the reason no longer holds.
 - One trade per tick at most. Never average down.

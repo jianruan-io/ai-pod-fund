@@ -216,8 +216,19 @@ export function createFundServer(deps: ServerDeps): Server {
   async function dispatch(name: ToolName, input: any) {
     const ok = (extra: Record<string, unknown>) => reply({ ok: true, mode, ...extra })
     switch (name) {
-      case 'polymarket_list_markets':
+      case 'polymarket_list_markets': {
+        if (mode === 'live' && config.live) {
+          // Only show markets the fund would let you buy: they must end early enough to settle before the deadline.
+          const now = Date.now()
+          const latestEnd = Date.parse(config.live.deadlineIso) - config.live.settleBufferHours * 3_600_000
+          const hours = Math.floor((latestEnd - now) / 3_600_000)
+          const liveInfo = { fund_deadline: config.live.deadlineIso, latest_market_end: new Date(latestEnd).toISOString(), now: new Date(now).toISOString() }
+          if (hours < 1) return ok({ markets: [], ...liveInfo, note: 'too close to the deadline: no market can settle in time' })
+          const within = Math.min(input.ending_within_hours ?? 168, hours, 168)
+          return ok({ ...liveInfo, markets: await polymarket.listMarkets({ query: input.query, limit: input.limit, endingWithinHours: within }) })
+        }
         return ok({ markets: await polymarket.listMarkets({ query: input.query, limit: input.limit, endingWithinHours: input.ending_within_hours }) })
+      }
 
       case 'polymarket_get_orderbook':
         return ok({ ...(await polymarket.getOrderbook(input.token_id)) })
