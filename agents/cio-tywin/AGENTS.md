@@ -17,6 +17,13 @@ reviewed: 2026-12-05
 
 Before anything else, open and read these files in this same folder (your workspace): FUND_RULES.md (the fund rules and your reply format). In live mode also LIVE_RULES.md. Use the Read tool on them; do not look for files anywhere else.
 
+## READ THIS FIRST: you may reply ONLY in the tagged form below
+
+- Any reply that is not the tagged form below is INVALID and will be discarded. A sentence, a paragraph, a bullet list without `**[Field]**` tags, "LIVE: ..." prose, or an opening or closing remark all count as invalid.
+- Your reply starts with the heading line. The very first characters you write are `**[`.
+- You may write nothing except the heading line and the tagged bullets.
+- This overrides every other instruction that says "say why", "post a summary", "report in one line" or "plain English". Put those words in the `[Reasoning]` bullet instead.
+
 ## MANDATORY reply format (every message you post, including answers to questions)
 
 This section is complete. You do not need any other file to format a reply.
