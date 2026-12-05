@@ -14,7 +14,7 @@ const NETWORK: Network = params.get('network') === 'mainnet' ? 'mainnet' : 'test
 const TOPIC = params.get('topic') ?? DEFAULT_TOPIC
 
 const POD_NAME = { pod_a: 'Pod A · Polymarket', pod_b: 'Pod B · SaucerSwap' } as const
-const POD_SHORT = { pod_a: ['Pod A', 'Polymarket'], pod_b: ['Pod B', 'SaucerSwap'], fund: ['Fund', 'both pods'] } as const
+type Scope = 'fund' | 'pod_a' | 'pod_b'
 
 function money(v: number, signed = false): string {
   const digits = Math.abs(v) > 0 && Math.abs(v) < 1 ? 4 : 2
@@ -22,7 +22,7 @@ function money(v: number, signed = false): string {
   const sign = v < 0 ? '−' : signed && v > 0 ? '+' : ''
   return `${sign}$${body}`
 }
-const tone = (v: number) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '')
+const tone = (v: number) => (v > 0.00005 ? 'pos' : v < -0.00005 ? 'neg' : '')
 const pct = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`
 const time = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
@@ -53,24 +53,37 @@ export function App() {
   }, [])
 
   return (
-    <div className="page">
-      <header className="top">
-        <div>
-          <h1>AI Pod Fund</h1>
-        </div>
-        <div className="meta">
-          <a className="chip" href={`https://hashscan.io/${NETWORK}/topic/${TOPIC}`} target="_blank" rel="noreferrer">
-            {NETWORK} · topic {TOPIC} ↗
+    <div className="shell">
+      <header className="bar">
+        <div className="brand">AI Pod Fund</div>
+        <div className="bar-right">
+          {view && <VerifyPill view={view} />}
+          <span className={`mode ${view?.mode === 'live' ? 'live' : 'paper'}`}>{view?.mode === 'live' ? 'LIVE' : 'PAPER · TESTNET'}</span>
+          <a className="topic" href={`https://hashscan.io/${NETWORK}/topic/${TOPIC}`} target="_blank" rel="noreferrer">
+            Topic {TOPIC} ↗
           </a>
-          <span className={`chip ${view?.mode === 'live' ? 'live' : 'paper'}`}>{view?.mode === 'live' ? 'LIVE' : 'PAPER / TESTNET'}</span>
-          <span className="muted">{loadedAt ? `updated ${loadedAt.toLocaleTimeString()}` : 'loading…'}</span>
+          <span className="updated"><i className={`pulse ${error ? 'err' : ''}`} />{loadedAt ? loadedAt.toLocaleTimeString() : 'loading'}</span>
         </div>
       </header>
-
-      {error && <div className="banner bad">Topic unreachable: {error}</div>}
-      {!view && !error && <div className="banner">Reading topic…</div>}
-      {view && <Books view={view} />}
+      <main className="content">
+        {error && <div className="notice bad">Topic unreachable: {error}</div>}
+        {!view && !error && <div className="notice">Reading topic…</div>}
+        {view && <Books view={view} />}
+      </main>
     </div>
+  )
+}
+
+function VerifyPill({ view }: { view: BooksView }) {
+  const v = view.verify
+  if (!v.ok) {
+    return <span className="pill bad" title={v.issues.map((i) => i.detail).join('\n')}>Chain broken · {v.issues.length}</span>
+  }
+  if (v.checked === 0) return <span className="pill" title="No message on this topic carries chain fields">Unchained · {v.legacy}</span>
+  return (
+    <span className="pill good" title={`${v.checked} chained messages, no gaps, no edits${v.legacy ? `; ${v.legacy} older unchained` : ''}`}>
+      ✓ Verified · {v.checked}
+    </span>
   )
 }
 
@@ -78,161 +91,181 @@ function Books({ view }: { view: BooksView }) {
   const f = view.fund
   return (
     <>
-      <VerifyBanner view={view} />
-
-      <section className="kpis">
-        <Kpi label="Net asset value" value={money(f.equity_usd)} sub={`start ${money(f.allocation_usd)}`} />
-        <Kpi label="Net P&L" value={money(f.net_pnl_usd, true)} tone={tone(f.net_pnl_usd)} sub={pct(f.return_pct)} />
-        <Kpi label="Costs" value={money(f.costs_usd)} />
-        <Kpi label="Max drawdown" value={`${f.max_drawdown_pct.toFixed(2)}%`} />
-        <Kpi label="Trades" value={String(f.trades)} sub={f.win_rate === null ? 'none closed' : `${(f.win_rate * 100).toFixed(0)}% wins`} />
+      <section className="head">
+        <Stat label="Net asset value" value={money(f.equity_usd)} sub={`from ${money(f.allocation_usd)}`} big />
+        <Stat label="Net P&L" value={money(f.net_pnl_usd, true)} sub={pct(f.return_pct)} tone={tone(f.net_pnl_usd)} big />
+        <Stat label="Costs" value={money(-f.costs_usd)} sub="gas · data · fees" tone={f.costs_usd > 0 ? 'neg' : ''} />
+        <Stat label="Max drawdown" value={`${f.max_drawdown_pct.toFixed(2)}%`} sub={`now ${f.current_drawdown_pct.toFixed(2)}%`} />
+        <Stat label="Trades" value={String(f.trades)} sub={f.win_rate === null ? 'none closed' : `${(f.win_rate * 100).toFixed(0)}% wins`} />
       </section>
 
-      <section className="grid2">
-        <div className="card">
-          <h2>P&amp;L bridge</h2>
-          <Bridge view={view} />
-        </div>
+      <Panel title="P&L over time">
+        <PnlChart view={view} />
+      </Panel>
 
-        <div className="card">
-          <h2>Net asset value</h2>
-          <NavChart nav={view.nav} />
-          <div className="legend">
-            <span><i className="dot fund" /> Fund ÷ 2</span>
-            <span><i className="dot a" /> Pod A</span>
-            <span><i className="dot b" /> Pod B</span>
-          </div>
-        </div>
-      </section>
+      <Panel title="Income statement">
+        <Attribution view={view} />
+      </Panel>
 
-      <section className="card">
-        <h2>Open positions</h2>
+      <Panel title="Open positions">
         <Positions view={view} />
-      </section>
+      </Panel>
 
-      <section className="card">
-        <h2>Every entry</h2>
+      <Panel title={`Ledger · ${view.messages} entries on the topic`}>
         <Blotter view={view} />
-      </section>
+      </Panel>
 
-      <footer className="foot">
-        {view.messages} messages · as of {time(view.asOf)}
-      </footer>
+      <footer className="foot">Rebuilt from the Hedera topic by the same replay code the fund runs. As of {time(view.asOf)}.</footer>
     </>
   )
 }
 
-/** Result, costs and net for each pod as bars drawn to one scale. */
-function Bridge({ view }: { view: BooksView }) {
-  const keys = ['pod_a', 'pod_b', 'fund'] as const
-  const max = Math.max(0.0001, ...keys.flatMap((k) => [Math.abs(view.bridge[k].result_usd), view.bridge[k].costs_usd, Math.abs(view.bridge[k].net_usd)]))
-  const bar = (label: string, v: number) => {
-    const w = (Math.abs(v) / max) * 50
-    return (
-      <div className="bar" key={label}>
-        <div className="track" title={label}>
-          <span className="zero" style={{ left: '50%' }} />
-          <span className={`fill ${v >= 0 ? 'p' : 'n'}`} style={{ width: `${w}%`, left: v >= 0 ? '50%' : `${50 - w}%` }} />
-        </div>
-        <span className={`val ${tone(v)}`}>{money(v, true)}</span>
-      </div>
+function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="panel">
+      <h2>{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+function Stat({ label, value, sub, tone: t, big }: { label: string; value: string; sub?: string; tone?: string; big?: boolean }) {
+  return (
+    <div className={`stat ${big ? 'big' : ''}`}>
+      <div className="stat-label">{label}</div>
+      <div className={`stat-value ${t ?? ''}`}>{value}</div>
+      {sub && <div className={`stat-sub ${big ? t ?? '' : ''}`}>{sub}</div>}
+    </div>
+  )
+}
+
+/** Cumulative net P&L against the starting allocation, one scope at a time, with a hover readout. */
+function PnlChart({ view }: { view: BooksView }) {
+  const [scope, setScope] = useState<Scope>('fund')
+  const [hover, setHover] = useState<number | null>(null)
+  const start = scope === 'fund' ? view.fund.allocation_usd : view.pods[scope].allocation_usd
+  const series = view.nav.map((p) => ({ ts: p.ts, v: p[scope] - start }))
+  const tabs: Array<[Scope, string]> = [['fund', 'Fund'], ['pod_a', 'Pod A'], ['pod_b', 'Pod B']]
+
+  const W = 1080
+  const H = 260
+  const P = { l: 64, r: 16, t: 14, b: 28 }
+  let body: React.ReactNode = <div className="empty">The chart starts at the first mark posted to the topic.</div>
+
+  if (series.length >= 2) {
+    const vals = series.map((s) => s.v)
+    let lo = Math.min(0, ...vals)
+    let hi = Math.max(0, ...vals)
+    if (hi - lo < 0.02) {
+      hi += 0.01
+      lo -= 0.01
+    }
+    const padv = (hi - lo) * 0.12
+    lo -= padv
+    hi += padv
+    const x = (i: number) => P.l + (i / (series.length - 1)) * (W - P.l - P.r)
+    const y = (v: number) => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b)
+    const path = series.map((s, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(s.v).toFixed(1)}`).join(' ')
+    const area = `${path} L${x(series.length - 1).toFixed(1)},${y(0).toFixed(1)} L${x(0).toFixed(1)},${y(0).toFixed(1)} Z`
+    const last = series[series.length - 1]!.v
+    const ticks = Array.from({ length: 5 }, (_, i) => lo + ((hi - lo) * i) / 4)
+    const h = hover === null ? null : series[hover]!
+    body = (
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="chart"
+        role="img"
+        aria-label="Cumulative net P&L"
+        onMouseLeave={() => setHover(null)}
+        onMouseMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          const px = ((e.clientX - r.left) / r.width) * W
+          setHover(Math.max(0, Math.min(series.length - 1, Math.round(((px - P.l) / (W - P.l - P.r)) * (series.length - 1)))))
+        }}
+      >
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} className="grid" />
+            <text x={P.l - 10} y={y(t) + 4} textAnchor="end" className="axis">{money(t, true)}</text>
+          </g>
+        ))}
+        <line x1={P.l} x2={W - P.r} y1={y(0)} y2={y(0)} className="zero" />
+        <path d={area} className={`area ${last >= 0 ? 'pos' : 'neg'}`} />
+        <path d={path} className={`line ${last >= 0 ? 'pos' : 'neg'}`} />
+        <text x={P.l} y={H - 8} className="axis">{time(series[0]!.ts)}</text>
+        <text x={W - P.r} y={H - 8} textAnchor="end" className="axis">{time(series[series.length - 1]!.ts)}</text>
+        {h && hover !== null && (
+          <g>
+            <line x1={x(hover)} x2={x(hover)} y1={P.t} y2={H - P.b} className="cross" />
+            <circle cx={x(hover)} cy={y(h.v)} r={4} className="dotmark" />
+            <g transform={`translate(${Math.min(x(hover) + 10, W - 190)},${P.t + 4})`}>
+              <rect width={176} height={42} rx={4} className="tipbox" />
+              <text x={10} y={17} className="tiptime">{time(h.ts)}</text>
+              <text x={10} y={34} className={`tipval ${tone(h.v)}`}>{money(h.v, true)}</text>
+            </g>
+          </g>
+        )}
+      </svg>
     )
   }
+
   return (
-    <div className="bridge">
-      {keys.map((k) => (
-        <div className="bridge-row" key={k}>
-          <div className="bridge-name">
-            {POD_SHORT[k][0]}
-            <small>{POD_SHORT[k][1]} · {k === 'fund' ? view.fund.status : view.pods[k].status}</small>
-          </div>
-          <div className="bars">
-            <div className="bar-head"><span>Result · Costs · Net</span><span></span></div>
-            {bar('Result', view.bridge[k].result_usd)}
-            {bar('Costs', -view.bridge[k].costs_usd)}
-            {bar('Net', view.bridge[k].net_usd)}
-          </div>
-        </div>
-      ))}
-    </div>
+    <>
+      <div className="tabs">
+        {tabs.map(([k, label]) => (
+          <button key={k} className={scope === k ? 'on' : ''} onClick={() => setScope(k)}>{label}</button>
+        ))}
+      </div>
+      {body}
+    </>
   )
 }
 
-function Kpi({ label, value, sub, tone: t }: { label: string; value: string; sub?: string; tone?: string }) {
+/** Income-statement layout: line items down the side, one column per pod, fund total last. */
+function Attribution({ view }: { view: BooksView }) {
+  const cols: Scope[] = ['pod_a', 'pod_b', 'fund']
+  const head: Record<Scope, [string, string]> = { pod_a: ['Pod A', 'Polymarket · paper'], pod_b: ['Pod B', 'SaucerSwap'], fund: ['Fund', 'Both pods'] }
+  const sc = (k: Scope) => (k === 'fund' ? view.fund : view.pods[k])
+  // cost lines by kind, summed from the ledger entries on the topic
+  const kinds = [...new Set(view.blotter.filter((r) => r.type === 'cost').map((r) => r.label.replace(/^cost · /, '')))]
+  const costOf = (k: Scope, kind: string) =>
+    view.blotter.filter((r) => r.type === 'cost' && r.label.replace(/^cost · /, '') === kind && (k === 'fund' || r.pod === k)).reduce((n, r) => n + (r.usd ?? 0), 0)
+  type Row = { label: string; cell: (k: Scope) => React.ReactNode; strong?: boolean; sub?: boolean }
+  const rows: Row[] = [
+    { label: 'Starting capital', cell: (k) => money(sc(k).allocation_usd) },
+    { label: 'Result on positions and pool', cell: (k) => <span className={tone(view.bridge[k].result_usd)}>{money(view.bridge[k].result_usd, true)}</span> },
+    ...kinds.map((kind): Row => ({ label: `Cost · ${kind}`, sub: true, cell: (k) => { const c = costOf(k, kind); return <span className={c > 0 ? 'neg' : ''}>{money(-c)}</span> } })),
+    { label: 'Total costs', cell: (k) => <span className={view.bridge[k].costs_usd > 0 ? 'neg' : ''}>{money(-view.bridge[k].costs_usd)}</span> },
+    { label: 'Net P&L', strong: true, cell: (k) => <span className={tone(view.bridge[k].net_usd)}>{money(view.bridge[k].net_usd, true)}</span> },
+    { label: 'Ending NAV', strong: true, cell: (k) => money(sc(k).equity_usd) },
+    { label: 'Return', cell: (k) => <span className={tone(sc(k).return_pct)}>{pct(sc(k).return_pct)}</span> },
+    { label: 'Max drawdown', cell: (k) => `${sc(k).max_drawdown_pct.toFixed(2)}%` },
+    { label: 'Trades', cell: (k) => String(sc(k).trades) },
+    { label: 'Status', cell: (k) => <span className={`status ${sc(k).status}`}>{sc(k).status}</span> },
+  ]
   return (
-    <div className="kpi">
-      <div className="kpi-label">{label}</div>
-      <div className={`kpi-value ${t ?? ''}`}>{value}</div>
-      {sub && <div className="kpi-sub">{sub}</div>}
-    </div>
-  )
-}
-
-function VerifyBanner({ view }: { view: BooksView }) {
-  const v = view.verify
-  if (!v.ok) {
-    return (
-      <div className="banner bad">
-        <strong>Record broken.</strong> Numbers may be incomplete.
-        <ul>
-          {v.issues.slice(0, 6).map((i, n) => (
-            <li key={n}>{i.detail}</li>
+    <div className="scroll">
+      <table className="dense stmt">
+        <thead>
+          <tr>
+            <th></th>
+            {cols.map((k) => (
+              <th key={k} className="num">{head[k][0]}<span className="sub">{head[k][1]}</span></th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.label} className={r.strong ? 'strong-row' : ''}>
+              <td className={r.sub ? 'indent' : ''}>{r.label}</td>
+              {cols.map((k) => (
+                <td key={k} className={`num ${k === 'fund' ? 'fund-col' : ''}`}>{r.cell(k)}</td>
+              ))}
+            </tr>
           ))}
-        </ul>
-      </div>
-    )
-  }
-  if (v.checked === 0) {
-    return (
-      <div className="banner">
-        <strong>Not checkable yet.</strong> {v.legacy} messages have no chain.
-      </div>
-    )
-  }
-  return (
-    <div className="banner good">
-      <strong>✓ Verified.</strong> {v.checked} chained messages, no gaps, no edits.
-      {v.legacy > 0 && <span className="muted"> {v.legacy} older, unchained.</span>}
+        </tbody>
+      </table>
     </div>
-  )
-}
-
-function NavChart({ nav }: { nav: BooksView['nav'] }) {
-  if (nav.length < 2) return <div className="muted pad">No marks yet.</div>
-  const W = 640
-  const H = 220
-  const P = { l: 56, r: 12, t: 12, b: 24 }
-  const all = nav.flatMap((p) => [p.fund / 2, p.pod_a, p.pod_b])
-  let lo = Math.min(...all)
-  let hi = Math.max(...all)
-  if (hi - lo < 1) {
-    lo -= 0.5
-    hi += 0.5
-  }
-  const pad = (hi - lo) * 0.15
-  lo -= pad
-  hi += pad
-  const x = (i: number) => P.l + (i / (nav.length - 1)) * (W - P.l - P.r)
-  const y = (v: number) => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b)
-  const line = (pick: (p: BooksView['nav'][number]) => number) => nav.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(pick(p)).toFixed(1)}`).join(' ')
-  const ticks = [lo + pad, (lo + hi) / 2, hi - pad]
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" aria-label="Net asset value over time">
-      {ticks.map((t) => (
-        <g key={t}>
-          <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} className="grid" />
-          <text x={P.l - 8} y={y(t) + 4} textAnchor="end" className="axis">{`$${t.toFixed(2)}`}</text>
-        </g>
-      ))}
-      <path d={line((p) => p.pod_a)} className="ln a" />
-      <path d={line((p) => p.pod_b)} className="ln b" />
-      <path d={line((p) => p.fund / 2)} className="ln fund" />
-      {nav.map((p, i) => (
-        <circle key={i} cx={x(i)} cy={y(p.fund / 2)} r={2.5} className="pt" />
-      ))}
-      <text x={P.l} y={H - 6} className="axis">{time(nav[0]!.ts)}</text>
-      <text x={W - P.r} y={H - 6} textAnchor="end" className="axis">{time(nav[nav.length - 1]!.ts)}</text>
-    </svg>
   )
 }
 
@@ -241,8 +274,9 @@ function Positions({ view }: { view: BooksView }) {
     ...p.positions.map((x) => ({
       key: `${p.pod}-${x.token_id}`,
       pod: p.pod,
-      name: `${x.outcome} · ${x.question}`,
-      size: `${x.shares.toLocaleString('en-US', { maximumFractionDigits: 2 })} shares`,
+      kind: x.outcome.toUpperCase(),
+      name: x.question,
+      size: x.shares.toLocaleString('en-US', { maximumFractionDigits: 2 }),
       avg: x.avg_price.toFixed(3),
       mark: x.mark_price.toFixed(3),
       value: x.value_usd,
@@ -251,77 +285,97 @@ function Positions({ view }: { view: BooksView }) {
     ...p.liquidity.map((x) => ({
       key: `${p.pod}-lp-${x.pool_id}`,
       pod: p.pod,
-      name: `SaucerSwap USDC/HBAR liquidity (pool ${x.pool_id})`,
-      size: `${x.lp_tokens.toLocaleString('en-US', { maximumFractionDigits: 4 })} LP tokens`,
+      kind: 'LP',
+      name: `SaucerSwap USDC/HBAR · pool ${x.pool_id}`,
+      size: x.lp_tokens.toLocaleString('en-US', { maximumFractionDigits: 4 }),
       avg: (x.lp_tokens > 0 ? x.cost_usd / x.lp_tokens : 0).toFixed(4),
       mark: x.lp_price_usd.toFixed(4),
       value: x.value_usd,
       pnl: x.unrealized_pnl_usd,
     })),
   ])
-  const cash = view.positions.map((p) => `${POD_NAME[p.pod]} cash ${money(p.cash_usd)}`).join(' · ')
-  if (rows.length === 0) return <div className="muted pad">No open positions. {cash}</div>
+  const cash = view.positions.map((p) => ({ pod: p.pod, cash: p.cash_usd }))
   return (
     <>
-      <div className="scroll"><table>
-        <thead>
-          <tr>
-            <th>Pod</th>
-            <th>Position</th>
-            <th className="num">Size</th>
-            <th className="num">Avg</th>
-            <th className="num">Mark</th>
-            <th className="num">Value</th>
-            <th className="num">Unrealized</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.key}>
-              <td className="nowrap"><i className={`pod-dot ${r.pod === 'pod_a' ? 'a' : 'b'}`} />{POD_NAME[r.pod]}</td>
-              <td className="wrap">{r.name}</td>
-              <td className="num">{r.size}</td>
-              <td className="num">{r.avg}</td>
-              <td className="num">{r.mark}</td>
-              <td className="num">{money(r.value)}</td>
-              <td className={`num ${tone(r.pnl)}`}>{money(r.pnl, true)}</td>
+      <div className="scroll">
+        <table className="dense">
+          <thead>
+            <tr>
+              <th>Pod</th>
+              <th>Type</th>
+              <th>Position</th>
+              <th className="num">Size</th>
+              <th className="num">Avg</th>
+              <th className="num">Mark</th>
+              <th className="num">Value</th>
+              <th className="num">Unrealized</th>
             </tr>
-          ))}
-        </tbody>
-      </table></div>
-      <p className="muted small">{cash}</p>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
+              <tr><td colSpan={8} className="empty-row">No open positions</td></tr>
+            )}
+            {rows.map((r) => (
+              <tr key={r.key}>
+                <td className="tk">{r.pod === 'pod_a' ? 'A' : 'B'}</td>
+                <td><span className="type">{r.kind}</span></td>
+                <td className="wrap">{r.name}</td>
+                <td className="num">{r.size}</td>
+                <td className="num">{r.avg}</td>
+                <td className="num">{r.mark}</td>
+                <td className="num">{money(r.value)}</td>
+                <td className={`num ${tone(r.pnl)}`}>{money(r.pnl, true)}</td>
+              </tr>
+            ))}
+            {cash.map((c) => (
+              <tr key={c.pod} className="cash">
+                <td className="tk">{c.pod === 'pod_a' ? 'A' : 'B'}</td>
+                <td><span className="type">CASH</span></td>
+                <td className="muted">{POD_NAME[c.pod]}</td>
+                <td colSpan={3}></td>
+                <td className="num">{money(c.cash)}</td>
+                <td></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   )
 }
 
 function Blotter({ view }: { view: BooksView }) {
   const rows = [...view.blotter].reverse()
-  if (rows.length === 0) return <div className="muted pad">No entries yet.</div>
   return (
-    <div className="scroll">
-      <table>
+    <div className="scroll tall">
+      <table className="dense">
         <thead>
           <tr>
             <th>Time</th>
             <th>Pod</th>
             <th>Agent</th>
+            <th>Type</th>
             <th>Entry</th>
             <th className="num">USD</th>
-            <th>Proof</th>
+            <th>HashScan</th>
           </tr>
         </thead>
         <tbody>
+          {rows.length === 0 && (
+            <tr><td colSpan={7} className="empty-row">No entries yet</td></tr>
+          )}
           {rows.map((r) => (
             <tr key={r.seq}>
-              <td className="nowrap">{time(r.ts)}</td>
-              <td><i className={`pod-dot ${r.pod === 'pod_a' ? 'a' : r.pod === 'pod_b' ? 'b' : 'n'}`} />{r.pod === 'pod_a' ? 'A' : r.pod === 'pod_b' ? 'B' : '—'}</td>
+              <td className="nowrap muted">{time(r.ts)}</td>
+              <td className="tk">{r.pod === 'pod_a' ? 'A' : r.pod === 'pod_b' ? 'B' : '–'}</td>
               <td>{r.role}</td>
-              <td className="wrap"><span className={`tag ${r.type}`}>{r.type}</span> {r.label}</td>
+              <td><span className={`type t-${r.type}`}>{r.type}</span></td>
+              <td className="wrap">{r.label}</td>
               <td className="num">{r.usd === null ? '' : money(r.usd)}</td>
               <td className="nowrap">
-                <a href={r.hashscan} target="_blank" rel="noreferrer">message #{r.seq} ↗</a>
+                <a href={r.hashscan} target="_blank" rel="noreferrer">#{r.seq} ↗</a>
                 {r.txLinks.map((u, i) => (
-                  <a key={u} href={u} target="_blank" rel="noreferrer" className="tx">tx {i + 1} ↗</a>
+                  <a key={u} href={u} target="_blank" rel="noreferrer" className="tx">tx{i + 1} ↗</a>
                 ))}
               </td>
             </tr>
