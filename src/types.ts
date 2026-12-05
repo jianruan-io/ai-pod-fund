@@ -14,6 +14,7 @@ export type ToolName =
   | 'fund_get_scorecard'
   | 'fund_set_allocation'
   | 'fund_set_halt'
+  | 'fund_book_overhead'
 
 export type ErrorCode = 'ROLE_DENIED' | 'VETOED' | 'THIN_BOOK' | 'NOT_FOUND' | 'BAD_INPUT' | 'UPSTREAM_ERROR'
 

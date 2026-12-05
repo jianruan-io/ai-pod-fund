@@ -6,7 +6,7 @@ describe('roles', () => {
   describe('toolsFor', () => {
     it('gives tywin exactly the CIO tools', () => {
       expect([...toolsFor('tywin')].sort()).toEqual(
-        ['fund_get_positions', 'fund_get_scorecard', 'fund_set_allocation', 'fund_set_halt', 'polymarket_list_markets'].sort(),
+        ['fund_book_overhead', 'fund_get_positions', 'fund_get_scorecard', 'fund_set_allocation', 'fund_set_halt', 'polymarket_list_markets'].sort(),
       )
     })
 

@@ -39,6 +39,8 @@ export interface PodBooks {
 export interface Books {
   pods: Record<Pod, PodBooks>
   fundHalted: boolean
+  /** fund-level overhead (inference), self-reported; kept out of every pod's equity so trading P&L stays clean */
+  overheadUsd: number
 }
 
 const DUST = 1e-5
@@ -58,7 +60,7 @@ export function replay(events: LedgerEvent[], config: Config): Books {
     halted: false,
   })
   const lpRealized = new Map<string, number>()
-  const books: Books = { pods: { pod_a: fresh('pod_a'), pod_b: fresh('pod_b') }, fundHalted: false }
+  const books: Books = { pods: { pod_a: fresh('pod_a'), pod_b: fresh('pod_b') }, fundHalted: false, overheadUsd: 0 }
 
   const snapshot = (pod: PodBooks, equity: unknown) => {
     if (typeof equity !== 'number') return
@@ -82,6 +84,10 @@ export function replay(events: LedgerEvent[], config: Config): Books {
           if (scope === 'fund') books.pods[p].halted = false
         }
       }
+      continue
+    }
+    if (e.type === 'cost' && !e.pod) {
+      if (d.kind === 'overhead' && typeof d.amount_usd === 'number') books.overheadUsd += d.amount_usd
       continue
     }
     if (!e.pod) continue

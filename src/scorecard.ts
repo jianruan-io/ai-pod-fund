@@ -18,6 +18,8 @@ export interface Scorecard {
   win_rate: number | null
   trades: number
   costs_usd: number
+  /** fund scope only: self-reported inference overhead, not part of net P&L */
+  overhead_usd?: number
   status: Status
   as_of: string
 }
@@ -131,6 +133,7 @@ export function buildScorecard(args: { events: LedgerEvent[]; config: Config; ma
     win_rate: closed === 0 ? null : wins / closed,
     trades,
     costs_usd: costs,
+    ...(args.scope === 'fund' && books.overheadUsd > 0 ? { overhead_usd: books.overheadUsd } : {}),
     status,
     as_of: args.asOf,
   }

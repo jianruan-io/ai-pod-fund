@@ -57,6 +57,7 @@ const SCHEMAS = {
   fund_get_scorecard: z.object({ pod: z.enum(['pod_a', 'pod_b', 'fund']).optional() }),
   fund_set_allocation: z.object({ pod: podEnum, amount_usd: z.number().min(0) }),
   fund_set_halt: z.object({ scope: z.enum(['fund', 'pod_a', 'pod_b']), on: z.boolean(), reason: z.string().min(1).max(200) }),
+  fund_book_overhead: z.object({ amount_usd: z.number().positive().max(10000), source: z.string().min(1).max(100), note: z.string().max(300).optional() }),
 } satisfies Record<ToolName, z.ZodType>
 
 const DESCRIPTIONS: Record<ToolName, string> = {
@@ -71,6 +72,7 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   fund_get_scorecard: 'Show net P&L, return, drawdown, win rate, trades, costs and status for a pod or the whole fund.',
   fund_set_allocation: 'Set how much of the fund bankroll a pod may use (CIO only).',
   fund_set_halt: 'Stop one pod or the whole fund from buying, or clear a halt (CIO only).',
+  fund_book_overhead: 'Book shared overhead such as inference and agent hosting as one cost entry on the fund ledger (CIO only). The amount is self-reported by the operator, is labelled so, and is kept out of net trading P&L. Do this once, at the end, with the figure the operator gives you. Never invent the amount.',
 }
 
 const reply = (payload: Record<string, unknown>) => ({
@@ -292,6 +294,12 @@ export function createFundServer(deps: ServerDeps): Server {
           finalEquity = equityAfter - fee
           await record({ pod, type: 'cost', data: { kind: 'fee', amount_usd: fee, equity_usd: finalEquity } })
         }
+        if (mode === 'live' && liveFill && market.fee_rate && market.fee_rate > 0) {
+          // Polymarket charges takers shares x rate x price x (1 - price). Estimated from the market's published schedule.
+          const fee = round(quote.shares * market.fee_rate * quote.price * (1 - quote.price))
+          finalEquity -= fee
+          await record({ pod, type: 'cost', data: { kind: 'taker_fee', amount_usd: fee, rate: market.fee_rate, shares: quote.shares, price: quote.price, estimated: true, equity_usd: finalEquity } })
+        }
         await writeStateChange(pod, statusBefore, finalEquity)
         return ok({ order_id: liveFill?.orderId ?? fill.id, status: 'filled', simulated: mode !== 'live', ...(liveFill ? { polygonscan_urls: liveFill.txHashes.map((h) => `https://polygonscan.com/tx/${h}`) } : {}), pod, token_id: input.token_id, side: input.side, price: quote.price, shares: quote.shares, cost_usd: quote.costUsd, filled_at: fill.ts })
       }
@@ -409,6 +417,11 @@ export function createFundServer(deps: ServerDeps): Server {
         const equityAfter = podEquity(b, await allMarks(books)) + delta
         await record({ pod, type: 'allocation', data: { amount_usd: input.amount_usd, previous_usd: b.allocationUsd, equity_usd: equityAfter } })
         return ok({ pod, allocation_usd: input.amount_usd, cash_usd: b.cashUsd + delta })
+      }
+
+      case 'fund_book_overhead': {
+        await record({ pod: null, type: 'cost', data: { kind: 'overhead', amount_usd: input.amount_usd, source: input.source, self_reported: true, ...(input.note ? { note: input.note } : {}) } })
+        return ok({ booked_usd: input.amount_usd, source: input.source, self_reported: true })
       }
 
       case 'fund_set_halt': {
