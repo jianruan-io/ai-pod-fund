@@ -55,7 +55,7 @@ describe('fund server in live mode', () => {
     polymarket.getMarketByToken.mockResolvedValue({ market_id: 'M1', question: 'Will it rain?', outcome: 'Yes' })
     polymarket.getMarketEnd.mockResolvedValue('2026-12-06T10:00:00Z')
     polymarket.getSettlement.mockResolvedValue({ settled: false })
-    live.buy.mockResolvedValue({ orderId: '0xorder1', txHashes: ['0xabc'] })
+    live.buy.mockResolvedValue({ orderId: '0xorder1', txHashes: ['0xabc'], usd: 0, shares: 0 })
   })
   afterEach(async () => {
     await Promise.all(clients.splice(0).map((c) => c.close()))
@@ -69,6 +69,18 @@ describe('fund server in live mode', () => {
     expect(res.polygonscan_urls).toEqual(['https://polygonscan.com/tx/0xabc'])
     expect(posted).toEqual(['state_change', 'fill'])
     expect(live.buy).toHaveBeenCalledWith({ tokenId: '111', usd: 2, maxPrice: 0.43 })
+  })
+
+  it('records what the exchange really filled, not the pre-trade quote', async () => {
+    live.buy.mockResolvedValue({ orderId: '0xorder2', txHashes: ['0xabc'], usd: 1, shares: 1.5 })
+    const c = await start()
+    const res = await call(c, { token_id: '111', side: 'buy', size_usd: 1, confidence: 0.9, rationale: why })
+    expect(res.ok).toBe(true)
+    const trade = new Ledger(join(dir, 'live.jsonl')).readAll().find((e) => e.type === 'fill')!
+    const d = trade.data as Record<string, number>
+    expect(d.shares).toBeCloseTo(1.5, 6)
+    expect(d.cost_usd).toBeCloseTo(1, 6)
+    expect(d.price).toBeCloseTo(1 / 1.5, 6)
   })
 
   it('books the estimated taker fee as a cost for the pod after a live fill', async () => {

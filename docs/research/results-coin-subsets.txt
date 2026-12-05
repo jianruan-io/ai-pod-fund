@@ -1,0 +1,38 @@
+markets 3360 | train windows before 1796270400
+
+=== 1. Coin profile and model fit (train = first 60% of the week) ===
+coin  windows  avg 1-min vol%  k(fit)  [k>1 means the model is too cautious]  Brier model(k=1) | model(k) | market  (test set, same samples)
+btc      672        0.132%     1.05   0.1211 | 0.1204 | 0.1337
+eth      672        0.129%     1.25   0.1199 | 0.1161 | 0.1252
+sol      672        0.133%     1.10   0.1161 | 0.1145 | 0.1305
+xrp      672        0.122%     1.15   0.1164 | 0.1147 | 0.1270
+doge     672        0.139%     1.05   0.1319 | 0.1315 | 0.1449
+
+=== 2. Market calibration by coin: buy the favorite, price 0.60-0.96, 2-10 min left (all minutes pooled, one sample per window-minute) ===
+coin   n     winrate  avgprice  edge(pts)  95%CI(winrate)  pnl/trade@slip1c(own fee)
+btc     3974    0.778     0.786     -0.9  0.764-0.790   -0.0366
+eth     3987    0.801     0.789     +1.2  0.789-0.813   -0.0010
+sol     3989    0.780     0.790     -1.0  0.767-0.792   -0.0286
+xrp     3950    0.778     0.789     -1.1  0.765-0.791   -0.0300
+doge    4036    0.764     0.791     -2.8  0.750-0.776   -0.0505
+
+=== SUBSETS: rank on TRAIN (first 60%), confirm on TEST (last 40%); slip 1c, own fees ===
+set                     rule        TRAIN n  win   pnl/trade(+-se)     | TEST n  win   pnl/trade(+-se)  trades/hr(test)
+btc                     chance>=price   462 0.786 +0.0261+-0.0267 |  299 0.829 +0.0991+-0.0311  4.4
+btc                     act every run   764 0.700 -0.0789+-0.0230 |  512 0.758 +0.0003+-0.0264  7.6
+eth                     chance>=price   496 0.806 +0.0640+-0.0250 |  321 0.826 +0.0824+-0.0296  4.8
+eth                     act every run   757 0.736 -0.0170+-0.0225 |  503 0.769 +0.0142+-0.0260  7.5
+sol                     chance>=price   455 0.758 +0.0202+-0.0286 |  299 0.849 +0.1120+-0.0295  4.4
+sol                     act every run   761 0.695 -0.0668+-0.0234 |  505 0.754 -0.0043+-0.0265  7.5
+xrp                     chance>=price   461 0.770 +0.0226+-0.0276 |  307 0.821 +0.0736+-0.0307  4.6
+xrp                     act every run   770 0.688 -0.0818+-0.0232 |  518 0.768 +0.0145+-0.0258  7.7
+doge                    chance>=price   345 0.728 -0.0220+-0.0338 |  250 0.804 +0.0590+-0.0353  3.7
+doge                    act every run   760 0.672 -0.1090+-0.0235 |  504 0.722 -0.0539+-0.0272  7.5
+btc+eth                 chance>=price   741 0.800 +0.0575+-0.0208 |  472 0.841 +0.1215+-0.0242  7.0
+btc+eth                 act every run  1324 0.738 -0.0353+-0.0167 |  862 0.785 +0.0232+-0.0194  12.8
+btc+eth+sol             chance>=price   909 0.788 +0.0576+-0.0195 |  569 0.851 +0.1343+-0.0217  8.5
+btc+eth+sol             act every run  1428 0.753 -0.0075+-0.0160 |  939 0.793 +0.0380+-0.0185  14.0
+btc+eth+sol+xrp         chance>=price  1024 0.780 +0.0601+-0.0188 |  626 0.835 +0.1208+-0.0215  9.3
+btc+eth+sol+xrp         act every run  1463 0.757 +0.0035+-0.0158 |  966 0.801 +0.0504+-0.0180  14.4
+btc+eth+sol+xrp+doge    chance>=price  1089 0.770 +0.0516+-0.0185 |  666 0.824 +0.1133+-0.0214  9.9
+btc+eth+sol+xrp+doge    act every run  1485 0.753 +0.0036+-0.0159 |  985 0.798 +0.0488+-0.0180  14.6
