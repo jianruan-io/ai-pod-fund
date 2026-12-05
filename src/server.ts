@@ -265,7 +265,7 @@ export function createFundServer(deps: ServerDeps): Server {
       case 'polymarket_place_order': {
         const pod = ownPod(role) as Pod
         const book = await polymarket.getOrderbook(input.token_id)
-        const quote = quoteOrder(book, input.side, input.size_usd)
+        const quote = quoteOrder(book, input.side, input.size_usd, mode !== 'live')
         const books = replay(bookEvents(), config)
         const b = books.pods[pod]
         const held = b.positions.find((p) => p.token_id === input.token_id)
