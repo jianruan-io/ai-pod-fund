@@ -17,6 +17,11 @@
     "inspect": "pnpm build && mcp-inspector -e ROLE=${ROLE:-sherlock} -e MODE=paper node dist/server.js",
     "check:settlement": "tsx scripts/check-settlement.ts",
     "check:live": "pnpm build && tsx scripts/check-live.ts",
+    "web:dev": "vite --config web/vite.config.ts",
+    "web:build": "vite build --config web/vite.config.ts",
+    "web:preview": "vite preview --config web/vite.config.ts --host 127.0.0.1 --port 4173",
+    "demo:onchain": "tsx scripts/demo-onchain.ts",
+    "check:onchain": "tsx scripts/check-onchain.ts",
     "worktree": "bash scripts/new-worktree.sh"
   },
   "dependencies": {
@@ -30,8 +35,14 @@
     "@modelcontextprotocol/inspector": "^2.17.0",
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tsx": "^4.23.15",
     "typescript": "^5.9.0",
+    "vite": "^8.4.1",
     "vitest": "^3.2.0"
   }
 }
