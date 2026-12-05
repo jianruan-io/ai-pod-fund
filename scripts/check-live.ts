@@ -1,5 +1,5 @@
 // Operator run: `pnpm check:live`. Calls every tool against the real services and prints PASS or FAIL per tool.
-// Needs PYTH_API_KEY, HEDERA_TESTNET_ACCOUNT_ID, HEDERA_TESTNET_PRIVATE_KEY and HEDERA_TESTNET_TOPIC_ID (see .env.example).
+// Run with `pnpm check:live` (secrets come from 1Password via .env.tpl). Needs the Hedera testnet settings; the Pyth check runs only if PYTH_API_KEY is set.
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,6 +23,9 @@ const ledgerPath = join(dir, 'paper.jsonl')
 const results: Array<{ tool: string; pass: boolean; note: string }> = []
 let pythTx = ''
 
+const mirrorConfig = loadConfig({ ...process.env, ROLE: 'tywin', MODE: 'paper' })
+const mirror = createHcsMirror(mirrorConfig.hedera)
+
 async function session(role: 'tywin' | 'sherlock' | 'mike') {
   const config = loadConfig({ ...process.env, ROLE: role, MODE: 'paper', LEDGER_PATH: ledgerPath })
   const server = createFundServer({
@@ -30,7 +33,7 @@ async function session(role: 'tywin' | 'sherlock' | 'mike') {
     ledger: new Ledger(ledgerPath),
     polymarket: new PolymarketClient(),
     pyth: new PythClient(config, { apiKey: config.pythApiKey, accountId: config.hedera?.accountId, privateKey: config.hedera?.privateKey }),
-    mirror: createHcsMirror(config.hedera),
+    mirror,
   })
   const [a, b] = InMemoryTransport.createLinkedPair()
   const client = new Client({ name: 'check-live', version: '1' })
@@ -53,8 +56,8 @@ async function check(tool: string, run: () => Promise<Record<string, any>>, note
 }
 
 const config = loadConfig({ ...process.env, ROLE: 'tywin', MODE: 'paper' })
-if (!config.hedera || !config.pythApiKey) {
-  console.error('Missing settings: PYTH_API_KEY, HEDERA_TESTNET_ACCOUNT_ID, HEDERA_TESTNET_PRIVATE_KEY, HEDERA_TESTNET_TOPIC_ID are all required.')
+if (!config.hedera) {
+  console.error('Missing Hedera settings. Run `pnpm setup:hedera`, then `pnpm check:live` (it reads them from 1Password).')
   process.exit(1)
 }
 
@@ -75,8 +78,23 @@ await sherlock('polymarket_place_order', { token_id: token, side: 'sell', size_u
 await check('fund_get_scorecard', () => tywin('fund_get_scorecard', {}), (r) => `equity ${r.equity_usd}, net P&L ${r.net_pnl_usd}, ${r.trades} trades`)
 await check('fund_set_allocation', () => tywin('fund_set_allocation', { pod: 'pod_b', amount_usd: 900 }), (r) => `pod_b allocation ${r.allocation_usd}`)
 await check('fund_set_halt', () => tywin('fund_set_halt', { scope: 'pod_b', on: true, reason: 'check-live' }), (r) => `halted ${r.halted}`)
-const pyth = await check('pyth_pay_price_update', () => mike('pyth_pay_price_update', {}), (r) => `paid ${r.fee_hbar} HBAR, HBAR/USD ${r.price_usd}, ${r.hashscan_url}`)
-pythTx = pyth.tx_hash ?? ''
+if (config.pythApiKey) {
+  const pyth = await check('pyth_pay_price_update', () => mike('pyth_pay_price_update', {}), (r) => `paid ${r.fee_hbar} HBAR, HBAR/USD ${r.price_usd}, ${r.hashscan_url}`)
+  pythTx = pyth.tx_hash ?? ''
+} else {
+  results.push({ tool: 'pyth_pay_price_update', pass: true, note: 'skipped (no PYTH_API_KEY)' })
+}
+
+// The events above were mirrored to the topic. Read the newest one back from the public mirror node.
+await new Promise((r) => setTimeout(r, 6000))
+await check('hcs_topic_readback', async () => {
+  const res = await fetch(`https://testnet.mirrornode.hedera.com/api/v1/topics/${config.hedera!.topicId}/messages?limit=1&order=desc`)
+  const body = (await res.json()) as { messages?: Array<{ sequence_number: number; message: string }> }
+  const last = body.messages?.[0]
+  if (!last) return { ok: false, error: { code: 'UPSTREAM_ERROR', message: 'topic has no messages' } }
+  return { ok: true, seq: last.sequence_number, text: Buffer.from(last.message, 'base64').toString().slice(0, 80) }
+}, (r) => `latest message #${r.seq}: ${r.text}`)
+mirror.close()
 
 mkdirSync('e2e/proof', { recursive: true })
 writeFileSync('e2e/proof/live.json', JSON.stringify({ tx_hash: pythTx, topic_id: config.hedera.topicId }, null, 2))

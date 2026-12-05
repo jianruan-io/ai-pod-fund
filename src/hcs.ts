@@ -4,10 +4,13 @@ import type { LedgerEvent } from './types.js'
 
 export interface HcsClient {
   submit(topicId: string, message: string): Promise<void>
+  close?(): void
 }
 
 export interface HcsMirror {
   mirror(event: LedgerEvent): Promise<void>
+  /** Release the network connection. One-off scripts call this so the process can exit. */
+  close(): void
 }
 
 const MAX_BYTES = 1000
@@ -19,6 +22,9 @@ function defaultFactory(settings: HederaSettings): HcsClient {
     async submit(topicId, message) {
       const tx = await new TopicMessageSubmitTransaction({ topicId, message }).execute(client)
       await tx.getReceipt(client)
+    },
+    close() {
+      client.close()
     },
   }
 }
@@ -47,6 +53,9 @@ export function createHcsMirror(
         const text = String((err as Error)?.message ?? err).split(settings.privateKey).join('[key]')
         process.stderr.write(`hcs mirror failed: ${text}\n`)
       }
+    },
+    close() {
+      client?.close?.()
     },
   }
 }

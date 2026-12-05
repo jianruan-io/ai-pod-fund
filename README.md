@@ -55,6 +55,23 @@ Event types: `deny`, `veto`, `fill`, `cost`, `allocation`, `halt`, `state_change
 | Polymarket market list | `GET https://gamma-api.polymarket.com/markets` | tested |
 | Polymarket order book | `GET https://clob.polymarket.com/book?token_id=...` (levels are not sorted) | tested |
 
+## Secrets: 1Password only
+
+No secret lives in a file. `.env.tpl` holds only `op://` references, and `op run` injects the values into the process.
+
+| 1Password item (vault `ETHGlobal`) | Field | Used for |
+|---|---|---|
+| `Hedera` | `ACCOUNT_ID` | Hedera testnet account |
+| `Hedera` | `HEX_ENCODED_PRIVATE_KEY` | ECDSA key that signs ledger messages |
+| `Hedera` | `TOPIC_ID` | HCS topic; created by `pnpm setup:hedera` |
+
+```
+op signin
+pnpm setup:hedera     # once: creates the topic, saves TOPIC_ID to 1Password
+pnpm start:paper      # server with secrets injected
+pnpm check:live       # every tool against real services, then reads the topic back
+```
+
 ## Needs from the operator before anything real runs
 
 - A Hedera testnet account (from portal.hedera.com, ECDSA key) with some test HBAR, and an HCS topic.

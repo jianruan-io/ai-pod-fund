@@ -27,7 +27,7 @@ describe('fund server', () => {
     const config = buildConfig({ role, ledgerPath: join(dir, 'paper.jsonl') })
     const server = createFundServer({
       config, ledger: new Ledger(config.ledgerPath), polymarket, pyth,
-      mirror: { mirror: async (e) => { mirrored.push(e.type) } },
+      mirror: { mirror: async (e) => { mirrored.push(e.type) }, close: () => {} },
     })
     const [a, b] = InMemoryTransport.createLinkedPair()
     const client = new Client({ name: 'test', version: '1' })
@@ -118,7 +118,7 @@ describe('fund server', () => {
 
     it('charges the fee as a separate cost event when FEE_BPS is set', async () => {
       const config = buildConfig({ role: 'sherlock', feeBps: 100, ledgerPath: join(dir, 'paper.jsonl') })
-      const server = createFundServer({ config, ledger: new Ledger(config.ledgerPath), polymarket, pyth, mirror: { mirror: async () => {} } })
+      const server = createFundServer({ config, ledger: new Ledger(config.ledgerPath), polymarket, pyth, mirror: { mirror: async () => {}, close: () => {} } })
       const [a, b] = InMemoryTransport.createLinkedPair()
       const client = new Client({ name: 't', version: '1' })
       await Promise.all([server.connect(a), client.connect(b)])
