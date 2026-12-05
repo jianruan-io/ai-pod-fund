@@ -2,7 +2,7 @@
 display_name: Sherlock - PM (INTP)
 owner: Jian
 computer: Jian's Mac
-workspace: ~/ai-pod-fund-workspaces/pm-a-sherlock
+workspace: ~/ai-pod-fund-workspaces/test/pm-a-sherlock
 role: sherlock
 channels: [fund]
 respond_to: owner-only

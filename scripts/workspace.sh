@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes an agent's Buzz workspace outside git: ~/ai-pod-fund-workspaces/<role>-<name>/
+# Makes an agent's Buzz workspace outside git: ~/ai-pod-fund-workspaces/test/<role>-<name>/ (test = paper mode; live gets its own folder later)
 # AGENTS.md, .claude/settings.json and FUND_RULES.md are links into this repo; .mcp.json is generated with this
 # checkout's path so the agent can start the fund server. The agent's own files stay out of git.
 # Needs `pnpm build` first (the MCP server runs from dist/). Secrets are read by the server from this repo's .env.
@@ -8,7 +8,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 make() {
   src="$root/${1%/}"
-  ws="$HOME/ai-pod-fund-workspaces/$(basename "$src")"
+  ws="$HOME/ai-pod-fund-workspaces/test/$(basename "$src")"
   mkdir -p "$ws/.claude"
   ln -sfn "$src/AGENTS.md" "$ws/AGENTS.md"
   ln -sfn "$root/agents/AGENTS.md" "$ws/FUND_RULES.md"

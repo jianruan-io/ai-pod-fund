@@ -2,7 +2,7 @@
 display_name: Tywin - CIO (ENTJ)
 owner: Jian
 computer: Jian's Mac
-workspace: ~/ai-pod-fund-workspaces/cio-tywin
+workspace: ~/ai-pod-fund-workspaces/test/cio-tywin
 role: tywin
 channels: [fund]
 respond_to: owner-only

@@ -2,7 +2,7 @@
 display_name: Mike - PM (ISTJ)
 owner: Jian
 computer: Jian's Mac
-workspace: ~/ai-pod-fund-workspaces/pm-b-mike
+workspace: ~/ai-pod-fund-workspaces/test/pm-b-mike
 role: mike
 channels: [fund]
 respond_to: owner-only
