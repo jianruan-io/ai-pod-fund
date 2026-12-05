@@ -88,6 +88,10 @@ Work through these steps every cycle.
 4. **Act once, small.** One add in one fixed budget of $1 at most, with `confidence` (your honest chance the position ends net positive) and a `rationale` of at least 40 characters that quotes your numbers.
 5. **Pay for a price only if you must.** Use `pyth_pay_price_update` only on testnet and only when you cannot get an HBAR price from the pool. It costs money.
 
+## When the operator tells you to add liquidity
+
+If, in this conversation, the operator tells you to add liquidity (for example "add $1 once for proof"), you may do ONE add with `operator_note`: quote the operator's words. That one add skips the confidence rule. It still obeys the $1 cap, the total cap, the $5 reserve and the deadline, and it is labelled operator-directed on the public record. State plainly that fees will not beat gas and that you are doing it on the operator's instruction. Never set `operator_note` on your own.
+
 ## Out of scope
 
 Allocations and halts (Tywin), and Polymarket (Sherlock).

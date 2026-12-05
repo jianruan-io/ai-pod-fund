@@ -7,6 +7,31 @@ const base: LiveOrder = {
   exposureUsd: 0, entryPrice: 0.9, heldShares: 0, marketEndIso: '2026-12-06T10:00:00Z', now: new Date('2026-12-05T10:00:00Z'),
 }
 
+describe('operator-directed orders', () => {
+  const note = 'Operator: place one $1 trade now so we have a real order on chain.'
+  const on = { ...live, operatorDemo: true }
+  const noEdge = { ...base, confidence: undefined, entryPrice: 0.5, operatorNote: note }
+  it('are refused while the switch is off', () => {
+    const r = checkLiveGate(noEdge, live)
+    expect(r.ok).toBe(false)
+    expect((r as { reason: string }).reason).toMatch(/switched off/)
+  })
+  it('skip only the confidence, edge and price-range rules when the switch is on', () => {
+    expect(checkLiveGate(noEdge, on)).toEqual({ ok: true })
+  })
+  it('still obey the order cap, the total cap, the deadline and one position per outcome', () => {
+    expect(checkLiveGate({ ...noEdge, sizeUsd: 2.5 }, on).ok).toBe(false)
+    expect(checkLiveGate({ ...noEdge, exposureUsd: 9.5 }, on).ok).toBe(false)
+    expect(checkLiveGate({ ...noEdge, now: new Date('2026-12-06T14:00:00Z') }, on).ok).toBe(false)
+    expect(checkLiveGate({ ...noEdge, heldShares: 5 }, on).ok).toBe(false)
+  })
+  it('need a real quote of the operator and a sane price', () => {
+    expect(checkLiveGate({ ...noEdge, operatorNote: 'ok go' }, on).ok).toBe(false)
+    expect(checkLiveGate({ ...noEdge, entryPrice: 0.01 }, on).ok).toBe(false)
+    expect(checkLiveGate({ ...noEdge, entryPrice: 0.99 }, on).ok).toBe(false)
+  })
+})
+
 describe('live gate', () => {
   it('lets a confident, explained, small buy on a market that resolves in time', () => {
     expect(checkLiveGate(base, live)).toEqual({ ok: true })
