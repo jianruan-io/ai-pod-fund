@@ -23,7 +23,7 @@ make() {
     rm -f "$ws/AGENTS.md" "$ws/FUND_RULES.md"
     to_live=(-e '/^- Fills are paper/d' -e '/^- Transactions are real on Hedera testnet/d' -e '/^- Mode matters/d'
              -e 's#ai-pod-fund-test#ai-pod-fund-live#g' -e 's#workspaces/test/#workspaces/live/#g' -e 's#ai-pod-fund-paper#ai-pod-fund-live#g'
-             -e 's#^\(display_name: [A-Za-z]*\) - #\1 LIVE - #' -e 's#^human_gate:.*#human_gate: real money; the fund checks confidence, size and deadline on every order#'
+             -e 's#^human_gate:.*#human_gate: real money; the fund checks confidence, size and deadline on every order#'
              -e 's#paper trades on Polymarket#real orders on Polymarket#' -e 's#on Hedera testnet#on Hedera mainnet#' -e 's#workflows/tick.yaml#workflows/tick-live.yaml#'
              -e 's#[$]1,000 of paper capital#$5 of real capital#')
     { sed "${to_live[@]}" "$src/AGENTS.md"; printf '\nRead agents/LIVE_RULES.md (linked here as LIVE_RULES.md) before acting. It wins over anything above that says paper or testnet.\n'; } > "$ws/AGENTS.md"

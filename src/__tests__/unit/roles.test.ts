@@ -70,7 +70,7 @@ describe('loadConfig', () => {
       HEDERA_MAINNET_ACCOUNT_ID: '0.0.1', HEDERA_MAINNET_PRIVATE_KEY: 'k', HEDERA_MAINNET_TOPIC_ID: '0.0.2',
     })
     expect(c.hedera).toMatchObject({ network: 'mainnet', topicId: '0.0.2' })
-    expect(c.live).toMatchObject({ maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, settleBufferHours: 6 })
+    expect(c.live).toMatchObject({ maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, settleBufferHours: 6, minEntryPrice: 0.85, maxEntryPrice: 0.96 })
     expect(c.saucer).toMatchObject({ poolContractId: '0.0.1462797', routerContractId: '0.0.3045981', whbarTokenId: '0.0.1456986' })
     expect(c.ledgerPath).toBe('data/live.jsonl')
   })

@@ -12,6 +12,9 @@ export interface LiveSettings {
   unwindHours: number
   /** a market must end this many hours before the deadline, so it can resolve and show P&L in time */
   settleBufferHours: number
+  /** Polymarket buys must be priced inside this band: heavy favorites only, never long shots */
+  minEntryPrice: number
+  maxEntryPrice: number
   /** shortest rationale that counts as a real reason */
   minRationaleChars: number
 }
@@ -25,6 +28,10 @@ export interface LiveOrder {
   exposureUsd: number
   /** when the market resolves; required for Polymarket buys */
   marketEndIso?: string | null
+  /** price per share the buy would pay; required for Polymarket buys */
+  entryPrice?: number
+  /** shares of this outcome already held: no adding to a position */
+  heldShares?: number
   now: Date
 }
 
@@ -56,6 +63,11 @@ export function checkLiveGate(order: LiveOrder, live: LiveSettings): LiveGate {
   if (order.kind === 'buy') {
     const end = order.marketEndIso ? Date.parse(order.marketEndIso) : NaN
     if (!Number.isFinite(end)) return { ok: false, reason: 'market has no end date, so it cannot be shown to settle in time' }
+    const p = order.entryPrice
+    if (typeof p !== 'number' || p < live.minEntryPrice - EPS || p > live.maxEntryPrice + EPS) {
+      return { ok: false, reason: `thesis: buy only heavy favorites priced ${live.minEntryPrice} to ${live.maxEntryPrice} (this one is ${p ?? 'unknown'})` }
+    }
+    if ((order.heldShares ?? 0) > 0) return { ok: false, reason: 'thesis: one position per outcome, no adding to it' }
     const latest = deadline - live.settleBufferHours * 3_600_000
     if (end > deadline) return { ok: false, reason: 'market resolves after the deadline' }
     if (end > latest) return { ok: false, reason: `market must end at least ${live.settleBufferHours} hours before the deadline so it can settle in time` }

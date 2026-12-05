@@ -27,10 +27,10 @@ All three start the same server (`dist/server.js`), but each sets its own `ROLE`
 
 ## Set up live (real money)
 
-Same three agents, separate copies named `Sherlock LIVE`, `Mike LIVE`, `Tywin LIVE`, so nothing from test can touch real funds. The live copies add [`LIVE_RULES.md`](LIVE_RULES.md): confidence of at least 0.8 on every trade, the deadline, the dollar caps.
+Same three agents, re-pointed to live folders. While they point at live, they are not running test. The live folders add [`LIVE_RULES.md`](LIVE_RULES.md): confidence of at least 0.8 on every trade, the deadline, the dollar caps.
 
 1. You run `pnpm live:env` (fills `.env.live` from 1Password) and `pnpm setup:hedera:live` (creates the mainnet topic once). Put the topic id in `LIVE_TOPIC` in `web/src/App.tsx` so the page's Live toggle shows it.
 2. `pnpm agents:workspaces:live` builds the server and makes `~/ai-pod-fund-workspaces/live/<agent>/`.
-3. In Buzz, create three new agents from those folders, add them to the `ai-pod-fund-live` channel, owner only.
+3. In Buzz, for each existing agent: Settings, Workspace, point it to its folder under `~/ai-pod-fund-workspaces/live/`. Create the channel `ai-pod-fund-live`, add the three agents, owner only. To go back to test, point them back at `.../test/`.
 4. Create the workflow from `agents/workflows/tick-live.yaml` (starts disabled). Run it once by hand, check the page, then enable it.
 5. Kill switch: ask Tywin to halt the fund, or disable the workflow.

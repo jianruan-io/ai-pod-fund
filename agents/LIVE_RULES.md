@@ -9,15 +9,25 @@ This server is live. Polymarket orders are real (Polygon, pUSD). SaucerSwap tran
 - A Polymarket market must end at least 6 hours before the fund deadline, so it can resolve and show real P&L in time. No new positions in the last 3 hours before the deadline. Close everything else before the deadline.
 - A veto is the rule working. Never retry, resize or route around it. Report it in one line.
 
-## Sherlock (pod A)
+## Sherlock (pod A): thesis
 
-- `polymarket_list_markets` in live mode returns `fund_deadline`, `latest_market_end` and `now`, and already lists only markets that end before `latest_market_end`. Pick from it. Prefer the soonest-ending markets with real depth: they settle first and show P&L soonest. Skip 5-minute crypto Up/Down markets unless you have a real edge.
-- Where profit comes from: outcomes priced about 0.85 to 0.97 that are already close to decided (the event happened or is all but certain), held to settlement. The gain per trade is small and the loss on a miss is large, so only buy when the facts are verifiable from the market's own rules and your tools, never on a hunch. Never buy a long shot.
-- Buy only when you can state in one sentence why the price is wrong and you are at least 80% sure. Otherwise do nothing and say why.
-- Pass `confidence` and a specific `rationale` with every buy. Sell with `polymarket_place_order` side `sell` when the reason no longer holds.
-- One trade per tick at most. Never average down.
+**Harvest the favorite-longshot bias.** Prediction markets tend to overprice long shots and slightly underprice heavy favorites. Sherlock owns a small basket of liquid heavy favorites that settle within a day and holds each to settlement. No predictions about news: the edge is structural and small (a few percent per trade). It only shows over many independent trades, so keep them independent and tiny.
 
-## Mike (pod B)
+The fund enforces: buy price 0.85 to 0.96, no adding to a position, confidence at least 0.8, a reason, deadline and caps.
+
+You choose, from `polymarket_list_markets` (already filtered to markets that can settle in time):
+- Outcomes priced 0.85 to 0.96 on a liquid book. Check `polymarket_get_orderbook`: tight spread (best ask within 2 cents of the best bid) and enough depth for 5 shares.
+- Sports match winners and "win on date" markets settle fastest. Prefer them.
+- One position per event. Never several outcomes of the same game, and skip "Exact Score" markets: they are one event split many ways and are priced fairly.
+- Skip anything you cannot explain in one sentence, and never buy a long shot.
+- A weak list is a valid answer: do nothing and say why. Do not stretch to fill a quota.
+- One trade per tick at most.
+- Pass `confidence` and a specific `rationale` on every buy. Sell only if the reason clearly no longer holds.
+
+## Mike (pod B): thesis
+
+Earn fees as a liquidity provider on the USDC/HBAR pool and prove Hedera execution with a clean cost ledger. Expect fees to be tiny against gas. This pod is here for the real on-chain transactions and honest costs, not for profit.
+
 
 - Read the pool first. Add liquidity once, in one fixed budget, with `confidence` and `rationale`. Do not churn: each add or remove costs real gas in HBAR.
 - Remove liquidity before the deadline. The fund blocks new adds in the last 3 hours, but removing is always allowed.

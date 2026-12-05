@@ -264,7 +264,7 @@ export function createFundServer(deps: ServerDeps): Server {
           if (!config.live || !deps.polymarketLive) return failure('BAD_INPUT', 'live Polymarket is not configured')
           if (input.side === 'buy') {
             const end = (await polymarket.getMarketEnd(input.token_id)) ?? null
-            const gate = checkLiveGate({ kind: 'buy', sizeUsd: input.size_usd, confidence: input.confidence, rationale: input.rationale, exposureUsd: exposureUsd(books), marketEndIso: end, now: new Date() }, config.live)
+            const gate = checkLiveGate({ kind: 'buy', sizeUsd: input.size_usd, confidence: input.confidence, rationale: input.rationale, exposureUsd: exposureUsd(books), marketEndIso: end, entryPrice: quote.price, heldShares: held?.shares ?? 0, now: new Date() }, config.live)
             if (!gate.ok) return veto(pod, gate.reason, { token_id: input.token_id, side: input.side, size_usd: input.size_usd, confidence: input.confidence, rationale: input.rationale })
           }
           await intent(pod, name, { token_id: input.token_id, side: input.side, size_usd: input.size_usd, confidence: input.confidence })
