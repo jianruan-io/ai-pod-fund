@@ -12,6 +12,8 @@ export interface LiveSettings {
   unwindHours: number
   /** a market must end this many hours before the deadline, so it can resolve and show P&L in time */
   settleBufferHours: number
+  /** confidence must beat the price by at least this much, to cover the spread and fees */
+  minEdge: number
   /** Polymarket buys must be priced inside this band: heavy favorites only, never long shots */
   minEntryPrice: number
   maxEntryPrice: number
@@ -66,6 +68,9 @@ export function checkLiveGate(order: LiveOrder, live: LiveSettings): LiveGate {
     const p = order.entryPrice
     if (typeof p !== 'number' || p < live.minEntryPrice - EPS || p > live.maxEntryPrice + EPS) {
       return { ok: false, reason: `thesis: buy only heavy favorites priced ${live.minEntryPrice} to ${live.maxEntryPrice} (this one is ${p ?? 'unknown'})` }
+    }
+    if (order.confidence < p + live.minEdge - EPS) {
+      return { ok: false, reason: `no edge: confidence ${order.confidence} must beat the price ${p} by at least ${live.minEdge} to cover costs` }
     }
     if ((order.heldShares ?? 0) > 0) return { ok: false, reason: 'thesis: one position per outcome, no adding to it' }
     const latest = deadline - live.settleBufferHours * 3_600_000

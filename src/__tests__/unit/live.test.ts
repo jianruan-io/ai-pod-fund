@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { checkLiveGate, type LiveOrder, type LiveSettings } from '../../live.js'
 
-const live: LiveSettings = { deadlineIso: '2026-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, settleBufferHours: 6, minEntryPrice: 0.85, maxEntryPrice: 0.96, minRationaleChars: 40 }
+const live: LiveSettings = { deadlineIso: '2026-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, settleBufferHours: 6, minEdge: 0.03, minEntryPrice: 0.85, maxEntryPrice: 0.96, minRationaleChars: 40 }
 const base: LiveOrder = {
-  kind: 'buy', sizeUsd: 2, confidence: 0.9, rationale: 'The market ends today and the price has not caught up with the news.',
+  kind: 'buy', sizeUsd: 2, confidence: 0.95, rationale: 'The market ends today and the price has not caught up with the news.',
   exposureUsd: 0, entryPrice: 0.9, heldShares: 0, marketEndIso: '2026-12-06T10:00:00Z', now: new Date('2026-12-05T10:00:00Z'),
 }
 
@@ -18,6 +18,7 @@ describe('live gate', () => {
     ['over the order cap', { sizeUsd: 2.5 }, /order cap/],
     ['over the total cap', { exposureUsd: 9.5 }, /total cap/],
     ['inside the unwind window', { now: new Date('2026-12-06T14:00:00Z') }, /deadline/],
+    ['confidence not above price plus costs', { entryPrice: 0.9, confidence: 0.92 }, /no edge/],
     ['a long shot', { entryPrice: 0.4 }, /heavy favorites/],
     ['a price above the band', { entryPrice: 0.98 }, /heavy favorites/],
     ['adding to a held position', { heldShares: 5 }, /one position/],

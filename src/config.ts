@@ -80,6 +80,7 @@ export function loadConfig(env: Env): Config {
       minConfidence: num(env, 'LIVE_MIN_CONFIDENCE', 0.8),
       unwindHours: num(env, 'LIVE_UNWIND_HOURS', 3),
       settleBufferHours: num(env, 'LIVE_SETTLE_BUFFER_HOURS', 6),
+      minEdge: num(env, 'LIVE_MIN_EDGE', 0.03),
       minEntryPrice: num(env, 'LIVE_MIN_ENTRY_PRICE', 0.85),
       maxEntryPrice: num(env, 'LIVE_MAX_ENTRY_PRICE', 0.96),
       minRationaleChars: num(env, 'LIVE_MIN_RATIONALE_CHARS', 40),

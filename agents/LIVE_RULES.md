@@ -13,7 +13,7 @@ This server is live. Polymarket orders are real (Polygon, pUSD). SaucerSwap tran
 
 **Harvest the favorite-longshot bias.** Prediction markets tend to overprice long shots and slightly underprice heavy favorites. Sherlock owns a small basket of liquid heavy favorites that settle within a day and holds each to settlement. No predictions about news: the edge is structural and small (a few percent per trade). It only shows over many independent trades, so keep them independent and tiny.
 
-The fund enforces: buy price 0.85 to 0.96, no adding to a position, confidence at least 0.8, a reason, deadline and caps.
+The fund enforces: buy price 0.85 to 0.96, and your confidence must be at least 3 points above the price (price 0.90 needs confidence 0.93 or more), because spread and fees eat the first cents, no adding to a position, confidence at least 0.8, a reason, deadline and caps.
 
 You choose, from `polymarket_list_markets` (already filtered to markets that can settle in time):
 - Outcomes priced 0.85 to 0.96 on a liquid book. Check `polymarket_get_orderbook`: tight spread (best ask within 2 cents of the best bid) and enough depth for 5 shares.
