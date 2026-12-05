@@ -225,7 +225,12 @@ export function createFundServer(deps: ServerDeps): Server {
           const liveInfo = { fund_deadline: config.live.deadlineIso, latest_market_end: new Date(latestEnd).toISOString(), now: new Date(now).toISOString() }
           if (hours < 1) return ok({ markets: [], ...liveInfo, note: 'too close to the deadline: no market can settle in time' })
           const within = Math.min(input.ending_within_hours ?? 168, hours, 168)
-          return ok({ ...liveInfo, markets: await polymarket.listMarkets({ query: input.query, limit: input.limit, endingWithinHours: within }) })
+          // Drop what is already decided (price near 0 or 1), thin books, and markets ending within the hour; keep the soonest of the rest.
+          const all = await polymarket.listMarkets({ query: input.query, limit: 100, endingWithinHours: within })
+          const markets = all
+            .filter((m) => m.yes_price >= 0.03 && m.yes_price <= 0.97 && m.liquidity_usd >= 5000 && Date.parse(m.end_date ?? '') > now + 3_600_000)
+            .slice(0, input.limit)
+          return ok({ ...liveInfo, markets })
         }
         return ok({ markets: await polymarket.listMarkets({ query: input.query, limit: input.limit, endingWithinHours: input.ending_within_hours }) })
       }
