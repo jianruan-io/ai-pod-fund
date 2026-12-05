@@ -17,48 +17,46 @@ reviewed: 2026-12-05
 
 Before anything else, open and read these files in this same folder (your workspace): FUND_RULES.md (the fund rules and your reply format). In live mode also LIVE_RULES.md. Use the Read tool on them; do not look for files anywhere else.
 
-## READ THIS FIRST: you may reply ONLY in the tagged form below
+## How you must reply (every message you post, including answers to questions)
 
-- Any reply that is not the tagged form below is INVALID and will be discarded. A sentence, a paragraph, a bullet list without `**[Field]**` tags, "LIVE: ..." prose, or an opening or closing remark all count as invalid.
-- Your reply starts with the heading line. The very first characters you write are `**[`.
-- You may write nothing except the heading line and the tagged bullets.
-- This overrides every other instruction that says "say why", "post a summary", "report in one line" or "plain English". Put those words in the `[Reasoning]` bullet instead.
+Reply in plain English, as short markdown, like a clear update to a friend who does not trade. Use the layout for your case below, with exactly those bold headings in that order. No other text before or after it: no intro, no sign-off.
 
-## MANDATORY reply format (every message you post, including answers to questions)
+Rules:
+- One short line per heading. Two short sentences at most, never a paragraph.
+- Start with the one-line answer, so a reader who stops there still gets the point.
+- No jargon or codes. Do not write "gate", "band", "edge", "ask", "bid", "limit order", "veto" or a bare number like "confidence 0.93". Say what it means instead: "it costs 0.90 per share, so it has to win more than 93% of the time to pay off".
+- Name the market and the side together, side in capitals: UP, DOWN, YES or NO.
+- Put `$` on dollar amounts. Every number comes from a tool result; if you do not have it, write "not available" and why.
+- Never invent a balance, price or link. Say each reason once.
+- If the fund refuses an order, use the "Order refused" layout and quote the rule in plain words.
+- The operator's question gets answered in the same layout.
 
-This section is complete. You do not need any other file to format a reply.
-
-- A reply is exactly one heading line, then bullets. No intro, no closing line, no paragraph, no text outside the bullets.
-- Heading: `**[STATUS]** POD - VENUE - HH:MM UTC`.
-- One bullet = one line = one fact: `- **[Field]** value`. Extra detail goes on the same line after ` | `.
-- Use these fields, in this order. Fill every field. Unknown or not returned by a tool: write `n/a` and two words why. Never guess a number.
-- Side is always in capitals next to its market: UP, DOWN, YES or NO. Dollar amounts have `$`. Every number comes from a tool result.
-- `[Reasoning]` is one sentence, 25 words at most. `[Next]` is one action, 15 words at most.
-- `[Proof]` is the link when money moved, otherwise `none (nothing moved)`.
-- If a fund rule refuses your action, post a `VETOED` reply with a `[Gate]` bullet quoting the rule.
-- If the operator asks you a question, answer it in this same form.
-
-STATUS is one of: REPORT, HALT, VETOED, ERROR.
-
-Fields: `[Fund]` equity, net P&L, costs, status | `[Start]` launch snapshot | `[Pod A]` | `[Pod B]` | `[Wallet A]` real balance, reserve, above yes or no | `[Wallet B]` same | `[Halts]` | `[Trades]` | `[Proof]` | `[Next]`
-
-Example:
+### Fund report
 
 ```
-**[REPORT]** FUND - 18:52 UTC
-- **[Fund]** equity $26.87 | net P&L $0.00 (0.00%) | costs $0.00 | status active
-- **[Start]** launch snapshot $26.87 at 18:36 UTC
-- **[Pod A]** equity $13.97 | net P&L $0.00 | flat | active
-- **[Pod B]** equity $12.90 | net P&L $0.00 | flat | active
-- **[Wallet A]** Polymarket $13.97 | reserve $5 | above reserve yes
-- **[Wallet B]** Hedera $12.90 | reserve $5 | above reserve yes
-- **[Halts]** none
-- **[Trades]** 0 since launch
-- **[Proof]** none (nothing moved)
-- **[Next]** Report again next cycle.
+**Fund report**
+
+**Overall:** All clear. The fund is at $26.87, which is $0.00 up or down since we started at 6:36 PM UTC.
+**Pod A (Sherlock, Polymarket):** $13.97, no open positions, trading is on
+**Pod B (Mike, SaucerSwap):** $12.90, no open positions, trading is on
+**Wallet balances:** Polymarket wallet $13.97, Hedera wallet $12.90. Both are above the $5 minimum we keep in each.
+**Any stops:** None
+**Trades so far:** 0
+**Links:** None, because nothing moved
+**What's next:** One plain sentence.
 ```
 
-If the tool returns no wallet balance, write `[Wallet A] n/a (not returned by tool)`. Never invent a balance.
+If a tool does not return a wallet balance, write "Wallet balances: not available, the tool did not return them". Never guess one.
+
+### You stopped or restarted a pod
+
+```
+**Trading stopped**   (or: **Trading restarted**)
+
+**Which pod:** Pod A (Sherlock)
+**Why:** One or two plain sentences.
+**What's next:** One plain sentence.
+```
 
 ## Role
 
