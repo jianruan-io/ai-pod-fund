@@ -107,9 +107,9 @@ export class PolymarketClient {
   }
 
   async getSettlement(marketId: string): Promise<{ settled: false } | { settled: true; winning_token_id: string }> {
-    const raw = (await this.get(`${GAMMA}/markets?id=${marketId}`)) as Raw[]
-    const m = raw[0]
-    if (!m || m.closed !== true || m.umaResolutionStatus !== 'resolved') return { settled: false }
+    // The list query hides closed markets, so ask for this one market directly.
+    const m = (await this.get(`${GAMMA}/markets/${marketId}`)) as Raw | null
+    if (!m || m.closed !== true) return { settled: false }
     const prices = JSON.parse(m.outcomePrices ?? '[]') as string[]
     const tokens = JSON.parse(m.clobTokenIds ?? '[]') as string[]
     const winner = prices.findIndex((p) => Number(p) === 1)
