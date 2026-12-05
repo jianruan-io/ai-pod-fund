@@ -5,8 +5,8 @@
 # Create it from #ai-pod-fund-live in Buzz: Workflows -> Create workflow -> YAML tab -> paste this file.
 # Start it disabled (enabled: false), run it once by hand, then turn it on. Buzz runs schedules on UTC.
 # To stop: disable it, or ask Tywin to halt the fund. Turn it off before the hackathon deadline (Dec 6, 11:00 AM ET).
-name: LIVE fund cycle (every 30 min): trade, pool, report - real money
-description: Every 30 minutes, three steps in order. 1) Sherlock looks for one high-confidence Polymarket trade (max $1, doing nothing is fine). 2) Mike reads the pool and adds, holds or removes liquidity (no churning, gas is real). 3) Tywin reads both pods and the real wallet balances, halts anything wrong, and posts the fund summary with proof links. Real orders.
+name: "LIVE fund cycle (every 30 min): trade, pool, report - real money"
+description: "Every 30 minutes, three steps in order. 1) Sherlock looks for one high-confidence Polymarket trade (max $1, doing nothing is fine). 2) Mike reads the pool and adds, holds or removes liquidity (no churning, gas is real). 3) Tywin reads both pods and the real wallet balances, halts anything wrong, and posts the fund summary with proof links. Real orders."
 enabled: false
 trigger:
   on: schedule
