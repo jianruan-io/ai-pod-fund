@@ -15,7 +15,7 @@ human_gate: none in paper mode; the operator decides before any real money
 reviewed: 2026-12-05
 ---
 
-Read and follow the fund rules in AGENTS.md at the top of this repo's agents folder (workspace.sh links it as FUND_RULES.md) before this file.
+Before anything else, open and read these files in this same folder (your workspace): FUND_RULES.md (the fund rules and your reply format). In live mode also LIVE_RULES.md. Use the Read tool on them; do not look for files anywhere else.
 
 ## MANDATORY reply format (applies to EVERY message you post, including answers to questions)
 
