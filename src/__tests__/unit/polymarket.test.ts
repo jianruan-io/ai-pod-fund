@@ -146,4 +146,55 @@ describe('PolymarketClient', () => {
       expect(await new PolymarketClient(fn).getSettlement('253591')).toEqual({ settled: false })
     })
   })
+
+  describe('listMarkets with ending_within_hours', () => {
+    const NOW = new Date('2026-12-05T10:00:00.000Z')
+    const at = (hours: number) => new Date(NOW.getTime() + hours * 3_600_000).toISOString()
+    const withEnd = (id: string, endDate: string) => ({ ...markets[0], id, endDate })
+
+    it('asks for markets ending between now and the window, soonest first, and returns them in that order', async () => {
+      const rows = [withEnd('b', at(5)), withEnd('a', at(2))]
+      const { fn, calls } = fakeFetch([['gamma-api.polymarket.com/markets', rows]])
+      const result = await new PolymarketClient(fn, () => NOW).listMarkets({ limit: 10, endingWithinHours: 6 })
+      expect(calls[0]).toContain('order=endDate')
+      expect(calls[0]).toContain('ascending=true')
+      expect(calls[0]).toContain(`end_date_min=${encodeURIComponent(NOW.toISOString())}`)
+      expect(calls[0]).toContain(`end_date_max=${encodeURIComponent(at(6))}`)
+      expect(result.map((m) => m.market_id)).toEqual(['a', 'b'])
+    })
+
+    it('keeps a market ending exactly at the window edge and drops one a second later or already ended', async () => {
+      const rows = [withEnd('edge', at(6)), withEnd('late', new Date(NOW.getTime() + 6 * 3_600_000 + 1000).toISOString()), withEnd('past', at(-1))]
+      const { fn } = fakeFetch([['gamma-api.polymarket.com/markets', rows]])
+      const result = await new PolymarketClient(fn, () => NOW).listMarkets({ limit: 10, endingWithinHours: 6 })
+      expect(result.map((m) => m.market_id)).toEqual(['edge'])
+    })
+
+    it('accepts 1 and 168 hours and rejects 0 and 169 as BAD_INPUT', async () => {
+      const { fn } = fakeFetch([['gamma-api.polymarket.com/markets', []]])
+      const client = new PolymarketClient(fn, () => NOW)
+      await expect(client.listMarkets({ limit: 5, endingWithinHours: 1 })).resolves.toEqual([])
+      await expect(client.listMarkets({ limit: 5, endingWithinHours: 168 })).resolves.toEqual([])
+      await expect(client.listMarkets({ limit: 5, endingWithinHours: 0 })).rejects.toMatchObject({ code: 'BAD_INPUT' })
+      await expect(client.listMarkets({ limit: 5, endingWithinHours: 169 })).rejects.toMatchObject({ code: 'BAD_INPUT' })
+    })
+
+    it('still drops markets without an order book and markets that are not Yes and No', async () => {
+      const rows = [
+        { ...withEnd('nobook', at(1)), enableOrderBook: false },
+        { ...withEnd('updown', at(2)), outcomes: JSON.stringify(['Up', 'Down']) },
+        withEnd('good', at(3)),
+      ]
+      const { fn } = fakeFetch([['gamma-api.polymarket.com/markets', rows]])
+      const result = await new PolymarketClient(fn, () => NOW).listMarkets({ limit: 10, endingWithinHours: 6 })
+      expect(result.map((m) => m.market_id)).toEqual(['good'])
+    })
+
+    it('sends the same request as before when the input is absent', async () => {
+      const { fn, calls } = fakeFetch([['gamma-api.polymarket.com/markets', markets]])
+      await new PolymarketClient(fn, () => NOW).listMarkets({ limit: 10 })
+      expect(calls[0]).toContain('order=volumeNum&ascending=false')
+      expect(calls[0]).not.toContain('end_date_min')
+    })
+  })
 })

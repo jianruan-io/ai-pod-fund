@@ -10,6 +10,7 @@ import { Ledger } from '../../ledger.js'
 import { toolsFor } from '../../roles.js'
 import type { PolymarketClient } from '../../venues/polymarket.js'
 import type { PythClient } from '../../venues/pyth.js'
+import type { SaucerSwapClient } from '../../venues/saucerswap.js'
 import type { Role } from '../../types.js'
 import { buildBook, buildConfig } from '../__fixtures__/builders.js'
 
@@ -20,13 +21,14 @@ describe('fund server', () => {
   let ledger: Ledger
   let polymarket: DeepMocked<PolymarketClient>
   let pyth: DeepMocked<PythClient>
+  let saucer: DeepMocked<SaucerSwapClient>
   let mirrored: string[]
   const clients: Client[] = []
 
   async function start(role: Role): Promise<Client> {
     const config = buildConfig({ role, ledgerPath: join(dir, 'paper.jsonl') })
     const server = createFundServer({
-      config, ledger: new Ledger(config.ledgerPath), polymarket, pyth,
+      config, ledger: new Ledger(config.ledgerPath), polymarket, pyth, saucer,
       mirror: { mirror: async (e) => { mirrored.push(e.type) }, close: () => {} },
     })
     const [a, b] = InMemoryTransport.createLinkedPair()
@@ -46,6 +48,14 @@ describe('fund server', () => {
     mirrored = []
     polymarket = createMock<PolymarketClient>()
     pyth = createMock<PythClient>()
+    saucer = createMock<SaucerSwapClient>()
+    saucer.getPoolState.mockResolvedValue({
+      pool_contract_id: '0.0.2661044', pair: 'USDC/HBAR', lp_token_id: '0.0.2661045', usdc_token_id: '0.0.5449',
+      reserve_usdc: 321767.92819, reserve_hbar: 128976.56009249, lp_supply: 20121.16971223,
+      hbar_price_usd: 0.044, usdc_price_usd: 1, lp_price_usd: 0.5, fee_pct: 0.3,
+    })
+    saucer.addLiquidity.mockResolvedValue({ tx_ids: ['0.0.1@1.1', '0.0.1@2.2'], lp_tokens: 100, usdc_amount: 25, hbar_amount: 568.18, hbar_spent: 1136.36, fee_hbar: 0.5 })
+    saucer.removeLiquidity.mockResolvedValue({ tx_ids: ['0.0.1@3.3'], usdc_out: 26, hbar_out: 568.18, fee_hbar: 0.25 })
     polymarket.getOrderbook.mockResolvedValue(buildBook())
     polymarket.getMarketByToken.mockResolvedValue({ market_id: 'M1', question: 'Will it rain?', outcome: 'Yes' })
     polymarket.getSettlement.mockResolvedValue({ settled: false })
@@ -118,7 +128,7 @@ describe('fund server', () => {
 
     it('charges the fee as a separate cost event when FEE_BPS is set', async () => {
       const config = buildConfig({ role: 'sherlock', feeBps: 100, ledgerPath: join(dir, 'paper.jsonl') })
-      const server = createFundServer({ config, ledger: new Ledger(config.ledgerPath), polymarket, pyth, mirror: { mirror: async () => {}, close: () => {} } })
+      const server = createFundServer({ config, ledger: new Ledger(config.ledgerPath), polymarket, pyth, saucer, mirror: { mirror: async () => {}, close: () => {} } })
       const [a, b] = InMemoryTransport.createLinkedPair()
       const client = new Client({ name: 't', version: '1' })
       await Promise.all([server.connect(a), client.connect(b)])
@@ -179,10 +189,10 @@ describe('fund server', () => {
 
   describe('fund_set_halt', () => {
     it('blocks buys in the halted pod but still lets it sell', async () => {
-      const mike = await start('mike')
+      const mike = await start('sherlock')
       await call(mike, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 50 })
       const tywin = await start('tywin')
-      expect(await call(tywin, 'fund_set_halt', { scope: 'pod_b', on: true, reason: 'test' })).toMatchObject({ ok: true, halted: true })
+      expect(await call(tywin, 'fund_set_halt', { scope: 'pod_a', on: true, reason: 'test' })).toMatchObject({ ok: true, halted: true })
       const buy = await call(mike, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 10 })
       expect(buy).toMatchObject({ ok: false, error: { code: 'VETOED' } })
       expect(buy.error.message).toContain('halted')
@@ -227,6 +237,77 @@ describe('fund server', () => {
     it('denies sherlock', async () => {
       const client = await start('sherlock')
       expect(await call(client, 'pyth_pay_price_update', {})).toMatchObject({ ok: false, error: { code: 'ROLE_DENIED' } })
+    })
+  })
+
+  describe('soon-ending markets', () => {
+    it('passes ending_within_hours through to the market list', async () => {
+      const client = await start('sherlock')
+      await call(client, 'polymarket_list_markets', { ending_within_hours: 12, limit: 5 })
+      expect(polymarket.listMarkets).toHaveBeenCalledWith({ query: undefined, limit: 5, endingWithinHours: 12 })
+    })
+
+    it('answers BAD_INPUT for an out-of-range window', async () => {
+      const client = await start('sherlock')
+      expect(await call(client, 'polymarket_list_markets', { ending_within_hours: 500 })).toMatchObject({ ok: false, error: { code: 'BAD_INPUT' } })
+    })
+  })
+
+  describe('SaucerSwap tools (mike, pod_b)', () => {
+    it('returns the pool state', async () => {
+      const client = await start('mike')
+      const res = await call(client, 'saucerswap_get_pool_state', {})
+      expect(res).toMatchObject({ ok: true, mode: 'paper', pool_contract_id: '0.0.2661044', hbar_price_usd: 0.044 })
+    })
+
+    it('adds liquidity, writes a fill and a gas cost, and values the position in the scorecard', async () => {
+      const client = await start('mike')
+      const res = await call(client, 'saucerswap_add_liquidity', { budget_usd: 50, rationale: 'test' })
+      expect(res).toMatchObject({ ok: true, pod: 'pod_b', lp_tokens: 100, tx_ids: ['0.0.1@1.1', '0.0.1@2.2'] })
+      expect(events().map((e) => e.type)).toEqual(['fill', 'cost'])
+      expect(events()[0]!.data).toMatchObject({ kind: 'lp_add', pool_id: '0.0.2661044', lp_tokens: 100 })
+      expect((events()[0]!.data as { cost_usd: number }).cost_usd).toBeCloseTo(1136.36 * 0.044, 6)
+      expect((events()[1]!.data as { amount_usd: number }).amount_usd).toBeCloseTo(0.5 * 0.044, 6)
+      const score = await call(client, 'fund_get_scorecard', {})
+      expect(score.equity_usd).toBeCloseTo(1000 - 0.022, 3)
+      expect(score.costs_usd).toBeCloseTo(0.022, 6)
+    })
+
+    it('vetoes an add over the order cap and sends no transaction', async () => {
+      const client = await start('mike')
+      const res = await call(client, 'saucerswap_add_liquidity', { budget_usd: 150 })
+      expect(res).toMatchObject({ ok: false, error: { code: 'VETOED' } })
+      expect(res.error.message).toContain('order cap')
+      expect(saucer.addLiquidity).not.toHaveBeenCalled()
+      expect(events().map((e) => e.type)).toEqual(['veto'])
+    })
+
+    it('vetoes removing more LP tokens than held', async () => {
+      const client = await start('mike')
+      await call(client, 'saucerswap_add_liquidity', { budget_usd: 50 })
+      const res = await call(client, 'saucerswap_remove_liquidity', { lp_tokens: 500 })
+      expect(res).toMatchObject({ ok: false, error: { code: 'VETOED' } })
+      expect(res.error.message).toContain('no short selling')
+      expect(saucer.removeLiquidity).not.toHaveBeenCalled()
+    })
+
+    it('removes liquidity, books proceeds and closes the position', async () => {
+      const client = await start('mike')
+      await call(client, 'saucerswap_add_liquidity', { budget_usd: 50 })
+      const res = await call(client, 'saucerswap_remove_liquidity', { lp_tokens: 100 })
+      expect(res).toMatchObject({ ok: true, tx_ids: ['0.0.1@3.3'], usdc_out: 26 })
+      const pos = await call(client, 'fund_get_positions', {})
+      expect(pos.pods[0].liquidity).toEqual([])
+      const score = await call(client, 'fund_get_scorecard', {})
+      expect(score.trades).toBe(2)
+    })
+
+    it('denies sherlock a SaucerSwap tool and mike a Polymarket order, writing deny events', async () => {
+      const sherlock = await start('sherlock')
+      const mike = await start('mike')
+      expect(await call(sherlock, 'saucerswap_get_pool_state', {})).toMatchObject({ ok: false, error: { code: 'ROLE_DENIED' } })
+      expect(await call(mike, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 10 })).toMatchObject({ ok: false, error: { code: 'ROLE_DENIED' } })
+      expect(events().map((e) => e.type)).toEqual(['deny', 'deny'])
     })
   })
 })

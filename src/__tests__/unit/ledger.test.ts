@@ -192,4 +192,38 @@ describe('ledger dust', () => {
     expect(books.pods.pod_a.positions).toEqual([])
     expect(books.pods.pod_a.closed).toHaveLength(1)
   })
+
+  describe('replay of liquidity events', () => {
+    const lpAdd = (lp: number, cost: number, equity: number) =>
+      buildEvent({ pod: 'pod_b', role: 'mike', type: 'fill', data: { kind: 'lp_add', pool_id: '0.0.2661044', lp_tokens: lp, cost_usd: cost, usdc_amount: 40, hbar_amount: 900, equity_usd: equity } })
+    const lpRemove = (lp: number, proceeds: number, equity: number) =>
+      buildEvent({ pod: 'pod_b', role: 'mike', type: 'fill', data: { kind: 'lp_remove', pool_id: '0.0.2661044', lp_tokens: lp, proceeds_usd: proceeds, usdc_amount: 20, hbar_amount: 450, equity_usd: equity } })
+
+    it('turns an add into LP tokens held and cash spent', () => {
+      const books = replay([lpAdd(12.5, 50, 1000)], buildConfig())
+      expect(books.pods.pod_b.cashUsd).toBe(950)
+      expect(books.pods.pod_b.lp).toEqual([{ pool_id: '0.0.2661044', lpTokens: 12.5, costUsd: 50 }])
+      expect(books.pods.pod_b.trades).toBe(1)
+    })
+
+    it('turns a partial remove into fewer LP tokens, cash returned and the cost basis reduced in proportion', () => {
+      const books = replay([lpAdd(12.5, 50, 1000), lpRemove(5, 22, 1002)], buildConfig())
+      expect(books.pods.pod_b.cashUsd).toBeCloseTo(972, 9)
+      expect(books.pods.pod_b.lp[0]).toMatchObject({ lpTokens: 7.5 })
+      expect(books.pods.pod_b.lp[0]!.costUsd).toBeCloseTo(30, 9)
+    })
+
+    it('records realized P&L and closes the position when everything is removed', () => {
+      const books = replay([lpAdd(12.5, 50, 1000), lpRemove(12.5, 53, 1003)], buildConfig())
+      expect(books.pods.pod_b.lp).toEqual([])
+      expect(books.pods.pod_b.closed).toEqual([{ token_id: 'lp:0.0.2661044', realizedPnlUsd: 3 }])
+    })
+
+    it('counts a gas cost event as a cost', () => {
+      const gas = buildEvent({ pod: 'pod_b', role: 'mike', type: 'cost', data: { kind: 'gas', amount_usd: 0.05, equity_usd: 999.95 } })
+      const books = replay([gas], buildConfig())
+      expect(books.pods.pod_b.costsUsd).toBe(0.05)
+      expect(books.pods.pod_b.cashUsd).toBeCloseTo(999.95, 9)
+    })
+  })
 })

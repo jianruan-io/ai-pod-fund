@@ -1,0 +1,80 @@
+[
+  {
+    "id": 2,
+    "contractId": "0.0.2661042",
+    "inTopPools": true,
+    "lpToken": {
+      "decimals": 8,
+      "id": "0.0.2661043",
+      "name": "SS-LP CLXY - HBAR",
+      "symbol": "CLXY - HBAR",
+      "priceUsd": "0.13296383613263809869"
+    },
+    "lpTokenReserve": "1427643114925",
+    "tokenA": {
+      "id": "0.0.5365",
+      "icon": "https://d1grbdlekdv9wn.cloudfront.net/icons/tokens/0.0.5365.png",
+      "name": "Calaxy",
+      "decimals": 6,
+      "price": "2091344",
+      "priceUsd": 0.0009209196063838292,
+      "symbol": "CLXY",
+      "dueDiligenceComplete": 1,
+      "isFeeOnTransferToken": 0,
+      "createdAt": null
+    },
+    "tokenReserveA": "1030626907457",
+    "tokenB": {
+      "id": "0.0.15058",
+      "icon": "https://d1grbdlekdv9wn.cloudfront.net/icons/tokens/0.0.15058.png",
+      "name": "WHBAR[new]",
+      "decimals": 8,
+      "price": "100000000",
+      "priceUsd": 0.04403481,
+      "symbol": "HBAR",
+      "dueDiligenceComplete": 1,
+      "isFeeOnTransferToken": 0,
+      "createdAt": null
+    },
+    "tokenReserveB": "2028880610490"
+  },
+  {
+    "id": 3,
+    "contractId": "0.0.2661044",
+    "inTopPools": true,
+    "lpToken": {
+      "decimals": 8,
+      "id": "0.0.2661045",
+      "name": "SS-LP USDC - HBAR",
+      "symbol": "USDC - HBAR",
+      "priceUsd": "0.70587886707467436257"
+    },
+    "lpTokenReserve": "2012116971223",
+    "tokenA": {
+      "id": "0.0.5449",
+      "icon": "https://d1grbdlekdv9wn.cloudfront.net/icons/tokens/0.0.5449.png",
+      "name": "USD Coin",
+      "decimals": 6,
+      "price": "50120389",
+      "priceUsd": 0.02207042286747019,
+      "symbol": "USDC",
+      "dueDiligenceComplete": 1,
+      "isFeeOnTransferToken": 0,
+      "createdAt": null
+    },
+    "tokenReserveA": "321767928190",
+    "tokenB": {
+      "id": "0.0.15058",
+      "icon": "https://d1grbdlekdv9wn.cloudfront.net/icons/tokens/0.0.15058.png",
+      "name": "WHBAR[new]",
+      "decimals": 8,
+      "price": "100000000",
+      "priceUsd": 0.04403481,
+      "symbol": "HBAR",
+      "dueDiligenceComplete": 1,
+      "isFeeOnTransferToken": 0,
+      "createdAt": null
+    },
+    "tokenReserveB": "12897656009249"
+  }
+]

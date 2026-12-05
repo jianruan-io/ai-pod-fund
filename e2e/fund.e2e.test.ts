@@ -94,11 +94,11 @@ describe('fund MCP end to end', () => {
   })
 
   it('lets tywin halt a pod so its buys are vetoed while its sells still work', async () => {
-    const mike = await start('mike')
+    const mike = await start('sherlock')
     const tywin = await start('tywin')
     const buy = await call(mike, 'polymarket_place_order', { token_id: tokenId, side: 'buy', size_usd: 10 })
     expect(buy.ok).toBe(true)
-    await call(tywin, 'fund_set_halt', { scope: 'pod_b', on: true, reason: 'e2e' })
+    await call(tywin, 'fund_set_halt', { scope: 'pod_a', on: true, reason: 'e2e' })
     const blocked = await call(mike, 'polymarket_place_order', { token_id: tokenId, side: 'buy', size_usd: 10 })
     expect(blocked).toMatchObject({ ok: false, error: { code: 'VETOED' } })
     const book = await call(mike, 'polymarket_get_orderbook', { token_id: tokenId })
@@ -109,6 +109,28 @@ describe('fund MCP end to end', () => {
   it('denies mike setting an allocation', async () => {
     const mike = await start('mike')
     expect(await call(mike, 'fund_set_allocation', { pod: 'pod_b', amount_usd: 500 })).toMatchObject({ ok: false, error: { code: 'ROLE_DENIED' } })
+  })
+
+  it('lists real markets ending within 24 hours, inside the window and soonest first', async () => {
+    const sherlock = await start('sherlock')
+    const before = Date.now()
+    const res = await call(sherlock, 'polymarket_list_markets', { ending_within_hours: 24, limit: 20 })
+    expect(res.ok).toBe(true)
+    const ends = (res.markets as Array<{ end_date: string }>).map((m) => Date.parse(m.end_date))
+    for (const t of ends) {
+      expect(t).toBeGreaterThanOrEqual(before - 60_000)
+      expect(t).toBeLessThanOrEqual(before + 24 * 3_600_000 + 60_000)
+    }
+    expect(ends).toEqual([...ends].sort((a, b) => a - b))
+  })
+
+  it('lets mike read the real SaucerSwap testnet pool', async () => {
+    const mike = await start('mike')
+    const pool = await call(mike, 'saucerswap_get_pool_state', {})
+    expect(pool).toMatchObject({ ok: true, mode: 'paper', pool_contract_id: '0.0.2661044' })
+    expect(pool.reserve_usdc).toBeGreaterThan(0)
+    expect(pool.reserve_hbar).toBeGreaterThan(0)
+    expect(pool.hbar_price_usd).toBeGreaterThan(0)
   })
 
   it('leaves one ledger line per step', () => {
