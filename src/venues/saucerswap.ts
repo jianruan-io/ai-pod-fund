@@ -210,6 +210,11 @@ export async function evmAddressOf(accountId: string, mirrorUrl: string, fetchFn
   return body.evm_address
 }
 
+// Gas limits found by simulating against the mirror node: remove needs about 3M (1.5M ran out inside the router).
+const GAS_SWAP = 1_000_000
+const GAS_ADD = 2_500_000
+const GAS_REMOVE = 4_000_000
+
 const WHBAR_TOKEN_TESTNET = '0.0.15058'
 const toUnits = (x: number, decimals: number) => BigInt(Math.floor(x * 10 ** decimals))
 const fromUnits = (x: bigint, decimals: number) => Number(x) / 10 ** decimals
@@ -263,7 +268,7 @@ export function createHederaSaucerExecutor(
   return {
     async swapHbarForUsdc(a) {
       await associate(a.usdcTokenId)
-      const r = await call('swapExactETHForTokens', [toUnits(a.minUsdc, USDC_DECIMALS), [addr(whbarTokenId), addr(a.usdcTokenId)], await me(), deadline()], a.hbar, 1_000_000)
+      const r = await call('swapExactETHForTokens', [toUnits(a.minUsdc, USDC_DECIMALS), [addr(whbarTokenId), addr(a.usdcTokenId)], await me(), deadline()], a.hbar, GAS_SWAP)
       const amounts = r.decoded[0] as bigint[]
       return { txId: r.txId, usdcOut: fromUnits(amounts[amounts.length - 1]!, USDC_DECIMALS), feeHbar: r.feeHbar }
     },
@@ -274,7 +279,7 @@ export function createHederaSaucerExecutor(
         'addLiquidityETH',
         [addr(a.usdcTokenId), toUnits(a.usdc, USDC_DECIMALS), toUnits(a.minUsdc, USDC_DECIMALS), toUnits(a.minHbar, HBAR_DECIMALS), await me(), deadline()],
         a.hbar,
-        1_500_000,
+        GAS_ADD,
       )
       return {
         txId: r.txId, feeHbar: r.feeHbar,
@@ -289,7 +294,7 @@ export function createHederaSaucerExecutor(
         'removeLiquidityETH',
         [addr(a.usdcTokenId), toUnits(a.lpTokens, LP_DECIMALS), toUnits(a.minUsdc, USDC_DECIMALS), toUnits(a.minHbar, HBAR_DECIMALS), await me(), deadline()],
         0,
-        1_500_000,
+        GAS_REMOVE,
       )
       return { txId: r.txId, feeHbar: r.feeHbar, usdcOut: fromUnits(r.decoded[0] as bigint, USDC_DECIMALS), hbarOut: fromUnits(r.decoded[1] as bigint, HBAR_DECIMALS) }
     },
