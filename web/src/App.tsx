@@ -14,7 +14,7 @@ const TOPIC_MESSAGE_FEE_USD = 0.0001
 const params = new URLSearchParams(window.location.search)
 type Env = 'test' | 'live'
 /** Hedera mainnet topic of the live fund; set it once `pnpm setup:hedera:live` has created it. */
-const LIVE_TOPIC: string | null = null
+const LIVE_TOPIC: string | null = '0.0.10978354'
 
 const ENVS: Record<Env, { network: Network; topic: string | null }> = {
   test: { network: 'testnet', topic: params.get('test') ?? params.get('topic') ?? '0.0.11738405' },
@@ -23,7 +23,7 @@ const ENVS: Record<Env, { network: Network; topic: string | null }> = {
 
 type Scope = 'fund' | 'pod_a' | 'pod_b'
 const SECTIONS = [
-  ['statement', 'Statement'],
+  ['pnl', 'P&L'],
   ['performance', 'Performance'],
   ['positions', 'Positions'],
   ['ledger', 'Ledger'],
@@ -95,7 +95,7 @@ export function App() {
             ))}
           </nav>
           <div className="proof">
-            {TOPIC && <a href={`https://hashscan.io/${NETWORK}/topic/${TOPIC}`} target="_blank" rel="noreferrer" title="The public Hedera topic every number on this page is computed from">Hedera {NETWORK} ↗</a>}
+            {TOPIC && <a href={`https://hashscan.io/${NETWORK}/topic/${TOPIC}`} target="_blank" rel="noreferrer" title="The public Hedera topic every number on this page is computed from">Hedera {NETWORK} topic ↗</a>}
             {view && <VerifyText view={view} />}
           </div>
         </aside>
@@ -114,19 +114,20 @@ function VerifyText({ view }: { view: BooksView }) {
   const v = view.verify
   if (!v.ok) return <span className="neg" title={v.issues.map((i) => i.detail).join('\n')}>Record broken ({v.issues.length})</span>
   if (v.checked === 0) return <span title="No message carries chain fields">Unchained ({v.legacy})</span>
-  return <span title={`${v.checked} messages are linked to each other on the topic: none missing, none edited${v.legacy ? `; ${v.legacy} older ones are not linked` : ''}`}>✓ {v.checked} messages verified</span>
+  return null
 }
 
 function Books({ view }: { view: BooksView }) {
   return (
     <>
-      <section id="statement">
-        <Head title="Fund statement" note="USD · marked to market" />
+      <section id="pnl">
+        <Head title="P&L" note="USD · marked to market" />
         <Statement view={view} />
       </section>
 
       <section id="performance">
-        <Head title="Performance" note="USD · one row per mark posted to the topic" />
+        <Head title="Performance" note="USD · P&L since start, one point per mark posted to the topic" />
+        <PnlChart view={view} />
         <Performance view={view} />
       </section>
 
@@ -240,6 +241,52 @@ function Statement({ view }: { view: BooksView }) {
 }
 
 /** Net P&L after each mark posted to the topic, as plain numbers. */
+const W = 760
+
+/** P&L over time for the fund or one pod, relative to starting capital. */
+function PnlChart({ view }: { view: BooksView }) {
+  const [scope, setScope] = useState<Scope>('fund')
+  const start = { pod_a: view.pods.pod_a.allocation_usd, pod_b: view.pods.pod_b.allocation_usd, fund: view.pods.pod_a.allocation_usd + view.pods.pod_b.allocation_usd }
+  const pts = view.nav.map((r) => ({ t: Date.parse(r.ts), v: r[scope] - start[scope] }))
+  const H = 190, L = 56, R = 16, T = 14, B = 24
+  const body = (() => {
+    if (pts.length < 2) return <div className="empty">Not enough marks yet to draw a line.</div>
+    const t0 = pts[0]!.t, t1 = Math.max(pts[pts.length - 1]!.t, t0 + 1)
+    const lo = Math.min(0, ...pts.map((p) => p.v)), hi = Math.max(0, ...pts.map((p) => p.v))
+    const pad = (hi - lo || 1) * 0.15
+    const y0 = lo - pad, y1 = hi + pad
+    const x = (t: number) => L + ((t - t0) / (t1 - t0)) * (W - L - R)
+    const y = (v: number) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B)
+    const last = pts[pts.length - 1]!
+    const ticks = [y1 - pad, 0, y0 + pad]
+    return (
+      <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`P&L over time, ${scope}`}>
+        {ticks.map((v, i) => (
+          <g key={i}>
+            <line className={v === 0 ? 'zero' : 'grid'} x1={L} x2={W - R} y1={y(v)} y2={y(v)} />
+            <text className="axis" x={L - 8} y={y(v) + 3.5} textAnchor="end">{money(v, true)}</text>
+          </g>
+        ))}
+        <polyline className="line" points={pts.map((p) => `${x(p.t)},${y(p.v)}`).join(' ')} />
+        <circle className="dotmark" cx={x(last.t)} cy={y(last.v)} r="3.5" />
+        <text className={`tipval ${tone(last.v)}`} x={x(last.t) - 8} y={y(last.v) - 9} textAnchor="end">{money(last.v, true)}</text>
+        <text className="axis" x={L} y={H - 6}>{time(view.nav[0]!.ts)}</text>
+        <text className="axis" x={W - R} y={H - 6} textAnchor="end">{time(view.nav[view.nav.length - 1]!.ts)}</text>
+      </svg>
+    )
+  })()
+  return (
+    <div className="chartbox">
+      <div className="tabs" role="tablist" aria-label="Chart scope">
+        {(['fund', 'pod_a', 'pod_b'] as const).map((k) => (
+          <button key={k} role="tab" aria-selected={scope === k} className={scope === k ? 'on' : ''} onClick={() => setScope(k)}>{k === 'fund' ? 'Fund' : k === 'pod_a' ? 'Pod A' : 'Pod B'}</button>
+        ))}
+      </div>
+      {body}
+    </div>
+  )
+}
+
 function Performance({ view }: { view: BooksView }) {
   const sa = view.pods.pod_a.allocation_usd
   const sb = view.pods.pod_b.allocation_usd
@@ -259,8 +306,8 @@ function Performance({ view }: { view: BooksView }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
-            <tr key={r.ts + r.fund}>
+          {rows.map((r, i) => (
+            <tr key={`${r.ts}-${i}`}>
               <td className="nowrap">{time(r.ts)}</td>
               <td className="num">{money(r.pod_a)}</td>
               <td className="num">{money(r.pod_b)}</td>
@@ -376,7 +423,7 @@ function Blotter({ view }: { view: BooksView }) {
               <td>{r.role}</td>
               <td>{r.type}</td>
               <td className="wrap">{r.label}</td>
-              <td className="num nowrap">{r.native}</td>
+              <td className="num nowrap">{r.legs.length ? r.legs.map((l) => <div key={l}>{l}</div>) : r.native}</td>
               <td className="num">{r.usd === null ? '' : money(r.usd)}</td>
               <td>{r.onchain ? 'Hedera' : r.type === 'fill' || r.type === 'cost' ? 'Paper' : ''}</td>
               <td className="nowrap">

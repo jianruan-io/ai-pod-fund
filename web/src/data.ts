@@ -19,6 +19,8 @@ export interface BlotterRow {
   usd: number | null
   /** what actually moved, in the asset's own units (USDC, HBAR, shares) */
   native: string
+  /** the same movement as signed lines, one per asset: what left (−) and what came in (+) */
+  legs: string[]
   /** true when the entry has Hedera transactions behind it, false when it is a paper fill */
   onchain: boolean
   hashscan: string
@@ -62,13 +64,13 @@ function label(e: LedgerEvent): string {
   const d = e.data as Record<string, any>
   switch (e.type) {
     case 'fill':
-      if (d.kind === 'prediction_trade') return `${d.side} ${d.shares} ${d.outcome} @ ${d.price} · ${d.question ?? d.market_id}`
-      if (d.kind === 'lp_add') return `add liquidity · ${d.lp_tokens} LP tokens (${d.usdc_amount} USDC + ${d.hbar_amount} HBAR)`
-      if (d.kind === 'lp_remove') return `remove liquidity · ${d.lp_tokens} LP tokens`
-      if (d.kind === 'settlement') return `market settled · ${d.won ? 'won' : 'lost'}`
+      if (d.kind === 'prediction_trade') return `${String(d.side).replace(/^./, (c) => c.toUpperCase())} ${d.outcome} @ ${d.price} · ${d.question ?? d.market_id}`
+      if (d.kind === 'lp_add') return 'Add liquidity · USDC/HBAR pool'
+      if (d.kind === 'lp_remove') return 'Remove liquidity · USDC/HBAR pool'
+      if (d.kind === 'settlement') return `Market settled · ${d.won ? 'won' : 'lost'}`
       return String(d.kind ?? 'fill')
     case 'cost':
-      return `cost · ${d.kind}`
+      return String(d.kind).replace(/^./, (c) => c.toUpperCase())
     case 'allocation':
       return `allocation $${d.previous_usd} → $${d.amount_usd}`
     case 'halt':
@@ -92,6 +94,19 @@ function native(e: LedgerEvent): string {
   if (d.kind === 'prediction_trade') return `${n(d.shares, 2)} shares`
   if (d.kind === 'settlement') return `${n(d.shares, 2)} shares`
   return ''
+}
+
+const sg = (v: number, unit: string, dp = 4) => `${v < 0 ? '−' : '+'}${n(Math.abs(v), dp)} ${unit}`
+
+function legs(e: LedgerEvent): string[] {
+  const d = e.data as Record<string, any>
+  if (e.type === 'cost') return typeof d.fee_hbar === 'number' ? [sg(-d.fee_hbar, 'HBAR', 6)] : []
+  if (e.type !== 'fill') return []
+  if (d.kind === 'lp_add') return [sg(-d.usdc_amount, 'USDC'), sg(-d.hbar_amount, 'HBAR'), sg(d.lp_tokens, 'LP', 6)]
+  if (d.kind === 'lp_remove') return [sg(d.usdc_amount, 'USDC'), sg(d.hbar_amount, 'HBAR'), sg(-d.lp_tokens, 'LP', 6)]
+  if (d.kind === 'prediction_trade') return [sg(d.side === 'sell' ? -d.shares : d.shares, `${d.outcome} shares`, 2)]
+  if (d.kind === 'settlement') return [sg(-d.shares, 'shares', 2)]
+  return []
 }
 
 function amount(e: LedgerEvent): number | null {
@@ -142,6 +157,7 @@ export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256 }
       label: label(e),
       usd: amount(e),
       native: native(e),
+      legs: legs(e),
       onchain: txIds.length > 0,
       hashscan: `${base}/transaction/${m.consensus_timestamp}`,
       txLinks: txIds.map((id) => {
