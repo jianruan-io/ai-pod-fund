@@ -7,6 +7,8 @@ const MIRROR: Record<Network, string> = {
   mainnet: 'https://mainnet.mirrornode.hedera.com',
 }
 const REFRESH_MS = 15_000
+/** Hedera's published fee for one topic message. Shown as an estimate: the page cannot read the paying account's records. */
+const TOPIC_MESSAGE_FEE_USD = 0.0001
 
 // Test reads a Hedera testnet topic, Live reads a mainnet topic. Override with ?test=0.0.N&live=0.0.N.
 const params = new URLSearchParams(window.location.search)
@@ -175,9 +177,14 @@ function downloadCsv(view: BooksView) {
 /** Sheet layout: group rows down the side, one column per pod, fund total last. */
 function Statement({ view }: { view: BooksView }) {
   const cols: Scope[] = ['pod_a', 'pod_b', 'fund']
-  const head: Record<Scope, [string, string]> = { pod_a: ['Pod A', 'Polymarket · paper'], pod_b: ['Pod B', 'SaucerSwap · testnet'], fund: ['Fund', 'Total'] }
+  const live = view.mode === 'live'
+  const head: Record<Scope, [string, string]> = { pod_a: ['Pod A', `Polymarket · ${live ? 'live' : 'paper'}`], pod_b: ['Pod B', `SaucerSwap · ${live ? 'mainnet' : 'testnet'}`], fund: ['Fund', 'Total'] }
   const sc = (k: Scope) => (k === 'fund' ? view.fund : view.pods[k])
-  const kinds = [...new Set(view.blotter.filter((r) => r.type === 'cost').map((r) => r.label.replace(/^cost · /, '')))]
+  // Overhead is fund-level and self-reported, so it sits below Net P&L instead of inside it.
+  const kinds = [...new Set(view.blotter.filter((r) => r.type === 'cost').map((r) => r.label.replace(/^cost · /, '')))].filter((kind) => kind !== 'overhead')
+  const topicFeesUsd = view.messages * TOPIC_MESSAGE_FEE_USD
+  const overheadUsd = view.fund.overhead_usd ?? 0
+  const fundOnly = (k: Scope, v: React.ReactNode) => (k === 'fund' ? v : '–')
   const costOf = (k: Scope, kind: string) =>
     view.blotter.filter((r) => r.type === 'cost' && r.label.replace(/^cost · /, '') === kind && (k === 'fund' || r.pod === k)).reduce((x, r) => x + (r.usd ?? 0), 0)
   const hbarFees = (k: Scope) =>
@@ -194,6 +201,10 @@ function Statement({ view }: { view: BooksView }) {
     { label: 'Total costs', cell: (k) => money(-view.bridge[k].costs_usd) },
     { label: 'Net P&L', bold: true, cell: (k) => <span className={tone(view.bridge[k].net_usd)}>{money(view.bridge[k].net_usd, true)}</span> },
     { label: 'Return', cell: (k) => <span className={tone(sc(k).return_pct)}>{pct(sc(k).return_pct)}</span> },
+    { group: 'After shared overhead' },
+    { label: `Topic message fees (estimated, ${view.messages} messages)`, sub: true, cell: (k) => fundOnly(k, money(-topicFeesUsd)) },
+    { label: 'Inference overhead (self-reported)', sub: true, cell: (k) => fundOnly(k, money(-overheadUsd)) },
+    { label: 'P&L after overhead', bold: true, cell: (k) => fundOnly(k, <span className={tone(view.bridge.fund.net_usd - topicFeesUsd - overheadUsd)}>{money(view.bridge.fund.net_usd - topicFeesUsd - overheadUsd, true)}</span>) },
     { group: 'Risk and activity' },
     { label: 'Max drawdown', cell: (k) => `${sc(k).max_drawdown_pct.toFixed(2)}%` },
     { label: 'Current drawdown', cell: (k) => `${sc(k).current_drawdown_pct.toFixed(2)}%` },

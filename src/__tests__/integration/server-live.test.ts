@@ -67,6 +67,14 @@ describe('fund server in live mode', () => {
     expect(live.buy).toHaveBeenCalledWith({ tokenId: '111', usd: 2, maxPrice: 0.43 })
   })
 
+  it('books the estimated taker fee as a cost for the pod after a live fill', async () => {
+    polymarket.getMarketByToken.mockResolvedValue({ market_id: 'M1', question: 'Bitcoin Up or Down', outcome: 'Yes', fee_rate: 0.05 })
+    const c = await start()
+    const res = await call(c, { token_id: '111', side: 'buy', size_usd: 2, confidence: 0.9, rationale: why })
+    expect(res).toMatchObject({ ok: true, simulated: false })
+    expect(posted).toEqual(['state_change', 'fill', 'cost'])
+  })
+
   it('vetoes a buy with low confidence and never calls Polymarket', async () => {
     const c = await start()
     const res = await call(c, { token_id: '111', side: 'buy', size_usd: 2, confidence: 0.5, rationale: why })

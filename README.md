@@ -35,6 +35,7 @@ The three agents are defined in [`agents/`](agents/README.md), in the same layou
 | `fund_get_scorecard` | Fund books | none | pod or fund | own pod | own pod | tested | exact numbers on a fixture ledger |
 | `fund_set_allocation` | Fund books | none | yes | no | no | tested | unit tests |
 | `fund_set_halt` | Fund books | none | yes | no | no | tested | unit tests |
+| `fund_book_overhead` | Fund books | none | yes | no | no | tested | unit tests |
 
 `polymarket_place_order` passes the risk check first and is simulated against live prices. The SaucerSwap add and remove tools pass the same risk check, then send real transactions on Hedera testnet (the pool there is test data, so its prices are not real). `pyth_pay_price_update` also sends a real testnet transaction.
 
@@ -78,7 +79,7 @@ Every decision the fund makes is posted to a Hedera Consensus Service topic and 
 
 ```
 pnpm web:dev                          # local, live reload
-pnpm web:build                        # static files in web/dist (published to GitHub Pages by .github/workflows/pages.yml)
+pnpm web:build                        # static files in web/dist (deployed to Vercel; see vercel.json)
 open ?topic=0.0.123&network=testnet   # pick the topic in the page address
 pnpm check:onchain <topicId>          # PASS only if the page's numbers equal an independent replay of the topic
 pnpm demo:onchain                     # creates a fresh test topic, runs a short session into it, prints the page link

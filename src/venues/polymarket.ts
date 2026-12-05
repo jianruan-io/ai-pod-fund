@@ -102,12 +102,13 @@ export class PolymarketClient {
     }
   }
 
-  async getMarketByToken(tokenId: string): Promise<{ market_id: string; question: string; outcome: 'Yes' | 'No' }> {
+  async getMarketByToken(tokenId: string): Promise<{ market_id: string; question: string; outcome: 'Yes' | 'No'; fee_rate?: number }> {
     const raw = (await this.get(`${GAMMA}/markets?clob_token_ids=${tokenId}`)) as Raw[]
     const m = raw[0]
     if (!m) throw new ToolError('NOT_FOUND', 'no polymarket market has this token')
     const tokens = JSON.parse(m.clobTokenIds ?? '[]') as string[]
-    return { market_id: String(m.id), question: m.question, outcome: tokens.indexOf(tokenId) === 1 ? 'No' : 'Yes' }
+    const feeRate = Number(m.feeSchedule?.rate)
+    return { market_id: String(m.id), question: m.question, outcome: tokens.indexOf(tokenId) === 1 ? 'No' : 'Yes', ...(Number.isFinite(feeRate) ? { fee_rate: feeRate } : {}) }
   }
 
   /** When the market for this token ends, as the venue publishes it; null when it gives none. */
