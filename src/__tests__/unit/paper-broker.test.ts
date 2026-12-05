@@ -1,8 +1,18 @@
 import { describe, it, expect } from 'vitest'
-import { fillOrder, feeUsd } from '../../paper-broker.js'
+import { fillOrder, feeUsd, quoteOrder } from '../../paper-broker.js'
 import { buildBook } from '../__fixtures__/builders.js'
 
 describe('paper-broker', () => {
+  describe('quoteOrder minimum size', () => {
+    it('refuses a paper order under the minimum number of shares', () => {
+      expect(() => quoteOrder(buildBook({ min_order_shares: 5 }), 'buy', 1)).toThrow(/minimum order of 5 shares/)
+    })
+    it('lets a live order through under the paper minimum', () => {
+      const q = quoteOrder(buildBook({ min_order_shares: 5 }), 'buy', 1, false)
+      expect(q.shares).toBeCloseTo(2.5, 6)
+    })
+  })
+
   describe('fillOrder', () => {
     it('fills a $50 buy at the best ask for 125 shares', () => {
       const fill = fillOrder(buildBook(), 'buy', 50)
