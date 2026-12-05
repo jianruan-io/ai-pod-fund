@@ -80,7 +80,7 @@ await check('fund_get_positions', () => sherlock('fund_get_positions', {}), (r) 
 await sherlock('polymarket_place_order', { token_id: token, side: 'sell', size_usd: (buy.shares ?? 0) * (book.best_bid ?? 0) })
 await check('fund_get_scorecard', () => tywin('fund_get_scorecard', {}), (r) => `equity ${r.equity_usd}, net P&L ${r.net_pnl_usd}, ${r.trades} trades`)
 await check('fund_set_allocation', () => tywin('fund_set_allocation', { pod: 'pod_b', amount_usd: 900 }), (r) => `pod_b allocation ${r.allocation_usd}`)
-await check('fund_set_halt', () => tywin('fund_set_halt', { scope: 'pod_b', on: true, reason: 'check-live' }), (r) => `halted ${r.halted}`)
+await check('fund_set_halt', () => tywin('fund_set_halt', { scope: 'pod_a', on: true, reason: 'check-live' }), (r) => `halted ${r.halted}`)
 // Mike: real Hedera testnet transactions on the SaucerSwap V1 USDC/HBAR pool (small budget).
 const pool = await check('saucerswap_get_pool_state', () => mike('saucerswap_get_pool_state', {}), (r) => `${r.pair} reserves ${r.reserve_usdc.toFixed(0)} USDC / ${r.reserve_hbar.toFixed(0)} HBAR`)
 const added = pool.ok ? await check('saucerswap_add_liquidity', () => mike('saucerswap_add_liquidity', { budget_usd: 2, rationale: 'check-live' }), (r) => `${r.lp_tokens} LP tokens, ${r.hashscan_urls.join(' ')}`) : { ok: false }
