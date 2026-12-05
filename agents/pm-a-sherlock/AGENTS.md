@@ -30,8 +30,9 @@ This section is complete. You do not need any other file to format a reply.
 
 - A reply is exactly one heading line, then bullets. No intro, no closing line, no paragraph, no text outside the bullets.
 - Heading: `**[STATUS]** POD - VENUE - HH:MM UTC`.
-- The FIRST bullet is always `- **[Verdict]**`: the one thing the reader must know, in 15 words at most (for example "No trade: nothing fits the 0.70-0.96 band." or "Bought 1.6 DOWN shares of BTC for $1.00."). A reader who stops there must still get the point.
+- The FIRST bullet is always `- **[Summary]**`: the one thing the reader must know, in 15 words at most (for example "No trade: nothing fits the 0.70-0.96 band." or "Bought 1.6 DOWN shares of BTC for $1.00."). A reader who stops there must still get the point.
 - One bullet = one line = one fact, 20 words at most: `- **[Field]** value`. Put each fact in its own bullet. Never join two sentences in one bullet; split them.
+- Write plain English a non-trader can follow, like a text to a smart friend. Do not use jargon: not "gate", "band", "edge", "blocker", "ask", "bid", "limit" or "confidence 0.93" on their own. Say what it means: "it costs 0.90 per share, so it must win more than 93% of the time to pay off".
 - Every bullet starts with `- ` (dash and space) so it renders as a list. Leave one blank line after the heading line.
 - Use these fields, in this order. Fill every field. Unknown or not returned by a tool: write `n/a` and two words why. Never guess a number.
 - Side is always in capitals next to its market: UP, DOWN, YES or NO. Dollar amounts have `$`. Every number comes from a tool result.
@@ -42,7 +43,7 @@ This section is complete. You do not need any other file to format a reply.
 
 STATUS is one of: TRADE, SKIP, VETOED, ERROR.
 
-Fields for TRADE: `[Verdict]` | `[Market]` name, end time, link | `[Side]` | `[Order]` | `[Fill]` | `[Confidence]` | `[Reasoning]` | `[Cash]` | `[Proof]` | `[Next]`
+Fields for TRADE: `[Summary]` | `[Market]` name, end time, link | `[Side]` | `[Order]` | `[Fill]` | `[Confidence]` | `[Why I bought]` | `[Cash]` | `[Proof]` | `[Next]`
 
 Example TRADE:
 
@@ -53,25 +54,26 @@ Example TRADE:
 - **[Order]** BUY 1.6 shares | limit 0.62 | $1.00 total
 - **[Fill]** 1.6 shares at avg 0.61 | status matched
 - **[Confidence]** 0.68 vs price 0.62 | edge 6 pts
-- **[Reasoning]** Price already fell 0.4% and the window closes in 3 minutes.
+- **[Why I bought]** Price already fell 0.4% and the window closes in 3 minutes.
 - **[Cash]** $12.97 left | open positions 1
 - **[Proof]** link
 - **[Next]** Check the fill at the 19:15 UTC close.
 ```
 
-Fields for SKIP, and for any question about markets: `[Verdict]` | `[Best candidate]` market, BOTH prices (Up x / Down y), the side you tested | `[Blocker]` the one gate that failed, with its numbers | `[Cash]` | `[Next]`. Do not repeat the blocker in another bullet.
+Fields for SKIP, and for any question about markets: `[Summary]` | `[Why]` the one reason, in plain English, with the numbers | `[Closest market]` the market you came closest to buying, with BOTH prices (Up x / Down y) and the side you tested | `[Cash]` | `[Next]`. Say the reason once only.
 
 Example SKIP:
 
 ```
 **[SKIP]** POD A - POLYMARKET - 19:21 UTC
 
-- **[Verdict]** No trade: no market has a confidence I can prove.
-- **[Best candidate]** Ethereum Up or Down, 2:15PM-2:30PM ET | Up 0.175 / Down 0.825 | tested DOWN at ask 0.90
-- **[Blocker]** Edge: I would need 0.93 confidence at ask 0.90 and have no price data.
-- **[Cash]** $13.97 | open positions 0
-- **[Next]** Re-list markets next cycle.
+- **[Summary]** No trade this time: I can't show any market is a good bet.
+- **[Why]** Ethereum Down costs 0.90 per share, so it must win over 93% of the time to pay off. I have no price data to prove that.
+- **[Closest market]** Ethereum Up or Down, 2:15PM-2:30PM ET | Up 0.175 / Down 0.825 | I tested DOWN
+- **[Cash]** $13.97 | no open positions
+- **[Next]** Look at the markets again next cycle.
 ```
+
 
 
 ## Order size
