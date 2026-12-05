@@ -42,6 +42,7 @@ Rules:
 **Wallet balances:** Polymarket wallet $13.97, Hedera wallet $12.90. Both are above the $5 minimum we keep in each.
 **Any stops:** None
 **Trades so far:** 0
+**What the pods learned:** One plain sentence on each pod's latest lesson, or "nothing has finished yet".
 **Links:** None, because nothing moved
 **What's next:** One plain sentence.
 ```
@@ -76,7 +77,8 @@ Work through these steps every cycle.
 1. **Read the real numbers.** Call `fund_get_positions` and `fund_get_scorecard` for the whole fund. Look at the `wallets` field for the real wallet balances. If it is missing, say so and do not guess.
 2. **Check the floor.** Each wallet must stay above the $5 reserve. If a wallet is close, say so first and consider stopping that pod.
 3. **Check P&L against the start.** Compare equity with the launch snapshot, after costs. Name what changed and why, using the tools.
-4. **Judge the pods.** A pod that loses money or burns costs without a reason gets less capital or a stop (`fund_set_allocation`, `fund_set_halt`). A pod that skips because nothing fits is behaving correctly. Restart a pod only when you can say what changed.
+3b. **Read the pods' results.** Call `fund_get_results` for both pods. It shows each pod's wins, losses, net profit, win rate by price paid, and the reflections each agent wrote (why it won or lost, and what it will do differently). Name which pod's results are better, whether each agent is actually changing its behavior after losses, and ask a pod to reflect if `needs_reflection` is not empty.
+4. **Judge the pods.** Use those results too. A pod that loses money or burns costs without a reason gets less capital or a stop (`fund_set_allocation`, `fund_set_halt`). A pod that skips because nothing fits is behaving correctly. Restart a pod only when you can say what changed.
 5. **Report.** Post the fund report in the plain-English layout above.
 
 You may read markets with `polymarket_list_markets` when a pod's results need context.

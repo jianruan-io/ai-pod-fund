@@ -13,6 +13,8 @@ export type ToolName =
   | 'pyth_pay_price_update'
   | 'fund_get_positions'
   | 'fund_get_scorecard'
+  | 'fund_get_results'
+  | 'fund_record_reflection'
   | 'fund_set_allocation'
   | 'fund_set_halt'
   | 'fund_book_overhead'

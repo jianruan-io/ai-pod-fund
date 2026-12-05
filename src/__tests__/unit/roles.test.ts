@@ -6,20 +6,20 @@ describe('roles', () => {
   describe('toolsFor', () => {
     it('gives tywin exactly the CIO tools', () => {
       expect([...toolsFor('tywin')].sort()).toEqual(
-        ['fund_book_overhead', 'fund_get_positions', 'fund_get_scorecard', 'fund_set_allocation', 'fund_set_halt', 'polymarket_list_markets'].sort(),
+        ['fund_book_overhead', 'fund_get_positions', 'fund_get_results', 'fund_get_scorecard', 'fund_set_allocation', 'fund_set_halt', 'polymarket_list_markets'].sort(),
       )
     })
 
     it('gives sherlock exactly the Polymarket trading tools plus the crypto price tool', () => {
       expect([...toolsFor('sherlock')].sort()).toEqual(
-        ['crypto_price_context', 'fund_get_positions', 'fund_get_scorecard', 'polymarket_get_orderbook', 'polymarket_list_markets', 'polymarket_place_order'].sort(),
+        ['crypto_price_context', 'fund_get_positions', 'fund_get_results', 'fund_get_scorecard', 'fund_record_reflection', 'polymarket_get_orderbook', 'polymarket_list_markets', 'polymarket_place_order'].sort(),
       )
     })
 
     it('gives mike exactly the SaucerSwap tools plus the oracle fee tool', () => {
       expect([...toolsFor('mike')].sort()).toEqual(
         [
-          'fund_get_positions', 'fund_get_scorecard', 'pyth_pay_price_update',
+          'fund_get_positions', 'fund_get_results', 'fund_get_scorecard', 'fund_record_reflection', 'pyth_pay_price_update',
           'saucerswap_add_liquidity', 'saucerswap_get_pool_state', 'saucerswap_remove_liquidity',
         ].sort(),
       )

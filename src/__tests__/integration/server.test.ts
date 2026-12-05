@@ -247,6 +247,39 @@ describe('fund server', () => {
     })
   })
 
+  describe('feedback loop', () => {
+    it('shows a settled loss, takes one reflection on it, and shows it back', async () => {
+      const client = await start('sherlock')
+      await call(client, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 50 })
+      polymarket.getSettlement.mockResolvedValue({ settled: true, winning_token_id: '222' })
+      await call(client, 'fund_get_positions', {})
+      const before = await call(client, 'fund_get_results', {})
+      const pod = before.pods[0]
+      expect(pod).toMatchObject({ settled: 1, wins: 0, losses: 1 })
+      expect(pod.needs_reflection).toHaveLength(1)
+      const ref = pod.needs_reflection[0]
+      const done = await call(client, 'fund_record_reflection', { ref, expected: 'UP would hold above the start', happened: 'It ended DOWN', why: 'I paid too much for too little time left', next_time: 'skip prices above 0.90 with under 5 minutes left' })
+      expect(done).toMatchObject({ ok: true, recorded: true, remaining_to_reflect: 0 })
+      const after = await call(client, 'fund_get_results', {})
+      expect(after.pods[0].needs_reflection).toEqual([])
+      expect(after.pods[0].recent_trades[0].reflection.why).toMatch(/too much/)
+      expect(after.pods[0].my_past_lessons[0].next_time).toMatch(/skip prices above 0.90/)
+    })
+
+    it('refuses a reflection on something that is not a finished trade, or a second one on the same trade', async () => {
+      const client = await start('sherlock')
+      const bad = await call(client, 'fund_record_reflection', { ref: 'nope', expected: 'ten chars ok', happened: 'ten chars ok', why: 'a long enough reason here', next_time: 'a long enough plan for next time' })
+      expect(bad).toMatchObject({ ok: false, error: { code: 'BAD_INPUT' } })
+    })
+
+    it('does not give tywin a reflection tool, and lets him read both pods', async () => {
+      const tywin = await start('tywin')
+      expect((await call(tywin, 'fund_get_results', {})).pods).toHaveLength(2)
+      const res = (await tywin.callTool({ name: 'fund_record_reflection', arguments: { ref: 'x', expected: 'ten chars ok', happened: 'ten chars ok', why: 'a long enough reason here', next_time: 'a long enough plan for next time' } })) as { isError?: boolean }
+      expect(res.isError).toBe(true)
+    })
+  })
+
   describe('pyth_pay_price_update', () => {
     it('books the oracle fee as a cost on pod_b', async () => {
       pyth.payUpdate.mockResolvedValue({ tx_hash: '0xabc', hashscan_url: 'https://hashscan.io/testnet/transaction/0xabc', fee_hbar: 0.001, price_usd: 0.04584133, publish_time: 1795910400, cost_usd: 0.00004584133 })

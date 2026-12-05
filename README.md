@@ -34,6 +34,8 @@ The three agents are defined in [`agents/`](agents/README.md), in the same layou
 | `pyth_pay_price_update` | Pyth | Hedera testnet (real transaction) | no | no | yes | built | fakes in tests; needs a Pyth API key |
 | `fund_get_positions` | Fund books | none | any pod | own pod | own pod | tested | unit tests on a fixture ledger |
 | `fund_get_scorecard` | Fund books | none | pod or fund | own pod | own pod | tested | exact numbers on a fixture ledger |
+| `fund_get_results` | Fund books | none | pod | own pod | own pod | tested | settled wins and losses, net profit, win rate by price paid, stated confidence vs real result, and computed plain-English lessons: the agents' feedback loop |
+| `fund_record_reflection` | Fund books | none | ref + text | own pod | own pod | tested | one reflection per finished trade (expected, happened, why, next time), posted on the record and read back by the agent |
 | `fund_set_allocation` | Fund books | none | yes | no | no | tested | unit tests |
 | `fund_set_halt` | Fund books | none | yes | no | no | tested | unit tests |
 | `fund_book_overhead` | Fund books | none | yes | no | no | tested | unit tests |
