@@ -91,6 +91,16 @@ console.log(`MODE   : ${execute ? 'REAL ORDER, real money' : 'dry run, nothing i
 console.log('===============================================')
 console.log('')
 
+// The prices above are Polymarket's last-trade snapshot and can be stale. This is the real order book right now.
+const book = await client.fetchOrderBook({ assetId })
+const asks = [...book.asks].sort((a, b) => Number(a.price) - Number(b.price))
+const bids = [...book.bids].sort((a, b) => Number(b.price) - Number(a.price))
+console.log(`LIVE BOOK for ${picked.label}: best ask ${asks[0] ? `${asks[0].price} (${asks[0].size} shares)` : 'NONE'}, best bid ${bids[0] ? `${bids[0].price} (${bids[0].size} shares)` : 'NONE'}`)
+if (asks.length === 0) {
+  console.error(`No one is selling ${picked.label} right now, so a buy cannot fill. Nothing was placed. Try again in a moment or pick the other side.`)
+  process.exit(1)
+}
+
 const approvals = await client.fetchTradingApprovalsState()
 console.log('trading approvals state:', show(approvals))
 
