@@ -1,4 +1,4 @@
-// Operator run, real money: `pnpm polymarket:test -- --slug <market-slug>` is a DRY RUN (reads only, places nothing).
+// Operator run, real money: `pnpm polymarket:test -- --slug <market-slug> --side <up|down>` is a DRY RUN (reads only, places nothing).
 // Add `--execute` to place ONE small market buy. Spend is capped at $2 here no matter what is passed.
 // Keys come from .env.polymarket (filled once by `pnpm polymarket:env`, which only you run); nothing is printed.
 import { createSecureClient, forkEnvironmentConfig, OrderSide, relayerApiKey } from '@polymarket/client'
@@ -21,13 +21,15 @@ const value = (name: string) => {
 }
 
 const slug = value('slug')
+const side = value('side')
 const amount = Math.min(Number(value('amount') ?? '1'), CAP_USD)
 const execute = flag('execute')
 const key = process.env.POLYMARKET_PRIVATE_KEY
 const wallet = process.env.POLYMARKET_WALLET_ADDRESS
 
-if (!slug) {
-  console.error('Usage: pnpm polymarket:test -- --slug <market-slug> [--amount 1] [--execute]')
+if (!slug || !side) {
+  console.error('Usage: pnpm polymarket:test -- --slug <market-slug> --side <up|down|yes|no> [--amount 1] [--execute]')
+  console.error('Both --slug (which market) and --side (which outcome) are required.')
   process.exit(1)
 }
 if (!key || !wallet) {
@@ -64,14 +66,30 @@ const { walletType } = client.account
 console.log(`wallet ${wallet}  wallet type ${walletType}`)
 
 const market = await client.fetchMarket({ slug })
-const { yes } = market.outcomes
-const assetId = market.version === 'v2' ? yes.positionId : yes.tokenId
-if (!assetId) {
-  console.error('This market has no tradable YES token id')
+const { yes, no } = market.outcomes
+// The side is always explicit and matched by its label (Up/Down, Yes/No); nothing is guessed.
+const wanted = side.toLowerCase()
+const picked = [yes, no].find((o) => o.label?.toLowerCase() === wanted) ?? (wanted === 'yes' ? yes : wanted === 'no' ? no : undefined)
+if (!picked) {
+  console.error(`--side ${side} matches neither outcome of this market: "${yes.label}" or "${no.label}"`)
   process.exit(1)
 }
-console.log(`market: ${market.question ?? slug}`)
-console.log(`will buy YES with up to $${amount.toFixed(2)} (cap $${CAP_USD})`)
+const other = picked === yes ? no : yes
+const assetId = market.version === 'v2' ? picked.positionId : picked.tokenId
+if (!assetId) {
+  console.error('This market has no tradable token id for that side')
+  process.exit(1)
+}
+console.log('')
+console.log('==================== ORDER ====================')
+console.log(`MARKET : ${market.question ?? slug}`)
+console.log(`LINK   : https://polymarket.com/event/${slug}`)
+console.log(`BET ON : ${picked.label.toUpperCase()}   (price ${picked.price} per share; pays $1 per share if ${picked.label} wins)`)
+console.log(`AGAINST: ${other.label} (price ${other.price})`)
+console.log(`SPEND  : up to $${amount.toFixed(2)} (cap $${CAP_USD})`)
+console.log(`MODE   : ${execute ? 'REAL ORDER, real money' : 'dry run, nothing is placed'}`)
+console.log('===============================================')
+console.log('')
 
 const approvals = await client.fetchTradingApprovalsState()
 console.log('trading approvals state:', show(approvals))
@@ -81,6 +99,8 @@ if (!execute) {
   process.exit(0)
 }
 
+console.log('Placing in 5 seconds. Press Ctrl+C now to cancel.')
+await new Promise((r) => setTimeout(r, 5000))
 await client.setupTradingApprovals()
 const response = await client.placeMarketOrder({ assetId, side: OrderSide.BUY, amount: amount.toFixed(2) })
 if (!response.ok) {
