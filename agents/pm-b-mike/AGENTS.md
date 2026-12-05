@@ -1,7 +1,7 @@
 ---
 display_name: Mike - PM (ISTJ)
-owner: Jian
-computer: Jian's Mac
+owner: the operator
+computer: the operator's machine
 workspace: ~/ai-pod-fund-workspaces/test/pm-b-mike
 role: mike
 channels: [ai-pod-fund-test]
@@ -11,7 +11,7 @@ model: default
 trigger: workflow tick (workflows/tick.yaml), or @mention
 tools: [ai-pod-fund-paper]
 writes: real liquidity transactions on Hedera testnet; posts in #ai-pod-fund-test
-human_gate: none on testnet; Jian decides before mainnet
+human_gate: none on testnet; the operator decides before mainnet
 reviewed: 2026-12-05
 ---
 

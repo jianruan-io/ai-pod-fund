@@ -35,7 +35,7 @@ Earn fees as a liquidity provider on the USDC/HBAR pool and prove Hedera executi
 
 ## Tywin (CIO)
 
-- Pod A starts with $14 and pod B with $8 (about $4 of it used). Keep allocations at or below that unless Jian says otherwise.
+- Pod A starts with $14 and pod B with $8 (about $4 of it used). Keep allocations at or below that unless the operator says otherwise.
 - Halt a pod (`fund_set_halt`) after a loss you cannot explain, or when a veto repeats. Halt the whole fund if anything looks wrong. Say why in one line.
 - In the last 3 hours before the deadline, confirm both pods are flat or only hold positions that settle in time.
 
