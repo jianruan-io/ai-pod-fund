@@ -10,19 +10,24 @@ describe('roles', () => {
       )
     })
 
-    it('gives sherlock exactly the trading tools', () => {
+    it('gives sherlock exactly the Polymarket trading tools', () => {
       expect([...toolsFor('sherlock')].sort()).toEqual(
         ['fund_get_positions', 'fund_get_scorecard', 'polymarket_get_orderbook', 'polymarket_list_markets', 'polymarket_place_order'].sort(),
       )
     })
 
-    it('gives mike the trading tools plus the oracle fee tool', () => {
+    it('gives mike exactly the SaucerSwap tools plus the oracle fee tool', () => {
       expect([...toolsFor('mike')].sort()).toEqual(
         [
-          'fund_get_positions', 'fund_get_scorecard', 'polymarket_get_orderbook', 'polymarket_list_markets',
-          'polymarket_place_order', 'pyth_pay_price_update',
+          'fund_get_positions', 'fund_get_scorecard', 'pyth_pay_price_update',
+          'saucerswap_add_liquidity', 'saucerswap_get_pool_state', 'saucerswap_remove_liquidity',
         ].sort(),
       )
+    })
+
+    it('keeps SaucerSwap tools away from sherlock and Polymarket trading tools away from mike', () => {
+      expect(toolsFor('sherlock').some((t) => t.startsWith('saucerswap_'))).toBe(false)
+      expect(toolsFor('mike').some((t) => t.startsWith('polymarket_'))).toBe(false)
     })
   })
 

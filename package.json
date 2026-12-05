@@ -8,13 +8,14 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "tsx src/server.ts",
     "setup:hedera": "tsx scripts/setup-hedera.ts",
-    "start:paper": "op run --env-file=.env.tpl -- env MODE=paper tsx src/server.ts",
+    "env:fill": "op inject -i .env.example -o .env --force",
     "test": "pnpm test:unit && pnpm test:integration && pnpm test:e2e",
     "test:unit": "vitest run src/__tests__/unit",
     "test:integration": "vitest run src/__tests__/integration",
     "test:e2e": "pnpm build && vitest run e2e",
     "inspect": "pnpm build && mcp-inspector -e ROLE=${ROLE:-sherlock} -e MODE=paper node dist/server.js",
-    "check:live": "pnpm build && op run --env-file=.env.tpl -- tsx scripts/check-live.ts",
+    "check:settlement": "tsx scripts/check-settlement.ts",
+    "check:live": "pnpm build && tsx scripts/check-live.ts",
     "worktree": "bash scripts/new-worktree.sh"
   },
   "dependencies": {

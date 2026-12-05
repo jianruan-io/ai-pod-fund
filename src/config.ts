@@ -8,6 +8,13 @@ export interface HederaSettings {
   topicId: string
 }
 
+export interface SaucerSettings {
+  apiUrl: string
+  poolContractId: string
+  routerContractId: string
+  slippagePct: number
+}
+
 export interface Config {
   role: Role
   mode: Mode
@@ -23,6 +30,7 @@ export interface Config {
   pythFeed: string
   evmRpcUrl: string
   mirrorUrl: string
+  saucer: SaucerSettings
   pythApiKey?: string
   hedera?: HederaSettings
 }
@@ -62,6 +70,12 @@ export function loadConfig(env: Env): Config {
     pythFeed: env.PYTH_HBAR_USD_FEED || '3728e591097635310e6341af53db8b7ee42da9b3a8d918f9463ce9cca886dfbd',
     evmRpcUrl: env.HEDERA_EVM_RPC_URL || 'https://testnet.hashio.io/api',
     mirrorUrl: env.HEDERA_MIRROR_URL || 'https://testnet.mirrornode.hedera.com',
+    saucer: {
+      apiUrl: env.SAUCER_API_URL || 'https://test-api.saucerswap.finance',
+      poolContractId: env.SAUCER_POOL_ID || '0.0.2661044',
+      routerContractId: env.SAUCER_ROUTER_ID || '0.0.19264',
+      slippagePct: num(env, 'SAUCER_SLIPPAGE_PCT', 3),
+    },
     pythApiKey: env.PYTH_API_KEY || undefined,
     hedera: hasHedera
       ? {

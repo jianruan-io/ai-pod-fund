@@ -12,7 +12,7 @@ Status values: `planned` (in the spec, no code), `built` (code written, unit and
 |---|---|---|---|
 | Tywin (CIO) | `tywin` | all pods | none, sets limits and allocation |
 | Sherlock | `sherlock` | `pod_a` | Polymarket: consistency arbitrage between related markets |
-| Mike | `mike` | `pod_b` | Polymarket: near-resolution carry (buy 95 to 99 cent outcomes shortly before they settle) |
+| Mike | `mike` | `pod_b` | SaucerSwap V1 USDC/HBAR pool on Hedera: provides liquidity and earns swap fees, priced with the Hedera oracle fee tool |
 
 The server reads its role from the `ROLE` environment variable. The pod of a trade comes from the role, never from a tool input.
 
@@ -20,16 +20,21 @@ The server reads its role from the `ROLE` environment variable. The pod of a tra
 
 | Tool | Group | Chain | tywin | sherlock | mike | Status | How it is verified |
 |---|---|---|---|---|---|---|---|
-| `polymarket_list_markets` | Polymarket | none (public read) | yes | yes | yes | tested | recorded real responses in unit tests |
-| `polymarket_get_orderbook` | Polymarket | none (public read) | no | yes | yes | tested | recorded real responses; book sorted best-first |
-| `polymarket_place_order` | Polymarket | Polygon | no | yes | yes | tested | simulated fill in tests; real order is built and signed in a dry run that is never sent |
-| `pyth_pay_price_update` | Pyth | Hedera testnet (real transaction) | no | no | yes | built | fakes in tests; real transaction in `pnpm check:live` |
+| `polymarket_list_markets` | Polymarket | none (public read) | yes | yes | no | tested | recorded and live responses; `ending_within_hours` lists markets that settle soon, soonest first |
+| `polymarket_get_orderbook` | Polymarket | none (public read) | no | yes | no | tested | recorded real responses; book sorted best-first |
+| `polymarket_place_order` | Polymarket | Polygon | no | yes | no | tested | simulated fill at the real best price in paper mode |
+| `saucerswap_get_pool_state` | SaucerSwap | none (public read) | no | no | yes | tested | recorded and live testnet pool; LP price from reserves |
+| `saucerswap_add_liquidity` | SaucerSwap | Hedera testnet (real transaction) | no | no | yes | built | fakes in tests; real transactions in `pnpm check:live` |
+| `saucerswap_remove_liquidity` | SaucerSwap | Hedera testnet (real transaction) | no | no | yes | built | fakes in tests; real transactions in `pnpm check:live` |
+| `pyth_pay_price_update` | Pyth | Hedera testnet (real transaction) | no | no | yes | built | fakes in tests; needs a Pyth API key |
 | `fund_get_positions` | Fund books | none | any pod | own pod | own pod | tested | unit tests on a fixture ledger |
 | `fund_get_scorecard` | Fund books | none | pod or fund | own pod | own pod | tested | exact numbers on a fixture ledger |
 | `fund_set_allocation` | Fund books | none | yes | no | no | tested | unit tests |
 | `fund_set_halt` | Fund books | none | yes | no | no | tested | unit tests |
 
-`polymarket_place_order` passes the risk check first and is simulated against live prices. Only `pyth_pay_price_update` sends a real transaction, on Hedera testnet.
+`polymarket_place_order` passes the risk check first and is simulated against live prices. The SaucerSwap add and remove tools pass the same risk check, then send real transactions on Hedera testnet (the pool there is test data, so its prices are not real). `pyth_pay_price_update` also sends a real testnet transaction.
+
+Pod B's scorecard values its pool position as LP tokens times the pool's price per LP token, so swap fees earned show up as growth in that value. Gas is booked as a cost.
 
 ## Paper and live
 
@@ -55,21 +60,21 @@ Event types: `deny`, `veto`, `fill`, `cost`, `allocation`, `halt`, `state_change
 | Polymarket market list | `GET https://gamma-api.polymarket.com/markets` | tested |
 | Polymarket order book | `GET https://clob.polymarket.com/book?token_id=...` (levels are not sorted) | tested |
 
-## Secrets: 1Password only
+## Secrets: 1Password fills `.env` once
 
-No secret lives in a file. `.env.tpl` holds only `op://` references, and `op run` injects the values into the process.
+`.env.example` is committed and holds `op://` references for the secrets. One command fills the gitignored `.env` with the real values; after that every script and test just reads `.env` and never calls 1Password.
 
 | 1Password item (vault `ETHGlobal`) | Field | Used for |
 |---|---|---|
 | `Hedera` | `ACCOUNT_ID` | Hedera testnet account |
-| `Hedera` | `HEX_ENCODED_PRIVATE_KEY` | ECDSA key that signs ledger messages |
-| `Hedera` | `TOPIC_ID` | HCS topic; created by `pnpm setup:hedera` |
+| `Hedera` | `HEX_ENCODED_PRIVATE_KEY` | ECDSA key that signs transactions |
+| `Hedera` | `TOPIC_ID` | HCS topic; created once by `pnpm setup:hedera` |
 
 ```
 op signin
-pnpm setup:hedera     # once: creates the topic, saves TOPIC_ID to 1Password
-pnpm start:paper      # server with secrets injected
-pnpm check:live       # every tool against real services, then reads the topic back
+pnpm env:fill         # once: writes .env from .env.example using 1Password
+pnpm setup:hedera     # once, only if the topic does not exist yet
+pnpm check:live       # every tool against real services (real Hedera testnet liquidity add and remove), then reads the topic back
 ```
 
 ## Needs from the operator before anything real runs

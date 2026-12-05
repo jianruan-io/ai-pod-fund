@@ -11,6 +11,7 @@ import { Ledger } from '../src/ledger.js'
 import { createFundServer } from '../src/server.js'
 import { PolymarketClient } from '../src/venues/polymarket.js'
 import { PythClient } from '../src/venues/pyth.js'
+import { createHederaSaucerExecutor, SaucerSwapClient } from '../src/venues/saucerswap.js'
 
 try {
   process.loadEnvFile('.env')
@@ -25,6 +26,7 @@ let pythTx = ''
 
 const mirrorConfig = loadConfig({ ...process.env, ROLE: 'tywin', MODE: 'paper' })
 const mirror = createHcsMirror(mirrorConfig.hedera)
+const executor = mirrorConfig.hedera ? createHederaSaucerExecutor(mirrorConfig.hedera, mirrorConfig.saucer, mirrorConfig.mirrorUrl) : undefined
 
 async function session(role: 'tywin' | 'sherlock' | 'mike') {
   const config = loadConfig({ ...process.env, ROLE: role, MODE: 'paper', LEDGER_PATH: ledgerPath })
@@ -33,6 +35,7 @@ async function session(role: 'tywin' | 'sherlock' | 'mike') {
     ledger: new Ledger(ledgerPath),
     polymarket: new PolymarketClient(),
     pyth: new PythClient(config, { apiKey: config.pythApiKey, accountId: config.hedera?.accountId, privateKey: config.hedera?.privateKey }),
+    saucer: new SaucerSwapClient(config.saucer, fetch, executor, config.hedera ? [config.hedera.privateKey] : []),
     mirror,
   })
   const [a, b] = InMemoryTransport.createLinkedPair()
@@ -77,7 +80,15 @@ await check('fund_get_positions', () => sherlock('fund_get_positions', {}), (r) 
 await sherlock('polymarket_place_order', { token_id: token, side: 'sell', size_usd: (buy.shares ?? 0) * (book.best_bid ?? 0) })
 await check('fund_get_scorecard', () => tywin('fund_get_scorecard', {}), (r) => `equity ${r.equity_usd}, net P&L ${r.net_pnl_usd}, ${r.trades} trades`)
 await check('fund_set_allocation', () => tywin('fund_set_allocation', { pod: 'pod_b', amount_usd: 900 }), (r) => `pod_b allocation ${r.allocation_usd}`)
-await check('fund_set_halt', () => tywin('fund_set_halt', { scope: 'pod_b', on: true, reason: 'check-live' }), (r) => `halted ${r.halted}`)
+await check('fund_set_halt', () => tywin('fund_set_halt', { scope: 'pod_a', on: true, reason: 'check-live' }), (r) => `halted ${r.halted}`)
+// Mike: real Hedera testnet transactions on the SaucerSwap V1 USDC/HBAR pool (small budget).
+const pool = await check('saucerswap_get_pool_state', () => mike('saucerswap_get_pool_state', {}), (r) => `${r.pair} reserves ${r.reserve_usdc.toFixed(0)} USDC / ${r.reserve_hbar.toFixed(0)} HBAR`)
+const added = pool.ok ? await check('saucerswap_add_liquidity', () => mike('saucerswap_add_liquidity', { budget_usd: 2, rationale: 'check-live' }), (r) => `${r.lp_tokens} LP tokens, ${r.hashscan_urls.join(' ')}`) : { ok: false }
+if (added.ok) {
+  await check('fund_get_scorecard (pod_b)', () => mike('fund_get_scorecard', {}), (r) => `equity ${r.equity_usd}, costs ${r.costs_usd}`)
+  await check('saucerswap_remove_liquidity', () => mike('saucerswap_remove_liquidity', { lp_tokens: added.lp_tokens }), (r) => `got ${r.usdc_out} USDC and ${r.hbar_out} HBAR, ${r.hashscan_urls.join(' ')}`)
+}
+
 if (config.pythApiKey) {
   const pyth = await check('pyth_pay_price_update', () => mike('pyth_pay_price_update', {}), (r) => `paid ${r.fee_hbar} HBAR, HBAR/USD ${r.price_usd}, ${r.hashscan_url}`)
   pythTx = pyth.tx_hash ?? ''
@@ -95,6 +106,7 @@ await check('hcs_topic_readback', async () => {
   return { ok: true, seq: last.sequence_number, text: Buffer.from(last.message, 'base64').toString().slice(0, 80) }
 }, (r) => `latest message #${r.seq}: ${r.text}`)
 mirror.close()
+executor?.close()
 
 mkdirSync('e2e/proof', { recursive: true })
 writeFileSync('e2e/proof/live.json', JSON.stringify({ tx_hash: pythTx, topic_id: config.hedera.topicId }, null, 2))

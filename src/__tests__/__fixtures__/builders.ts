@@ -18,6 +18,7 @@ export function buildConfig(overrides: Partial<Config> = {}): Config {
     pythFeed: '3728e591097635310e6341af53db8b7ee42da9b3a8d918f9463ce9cca886dfbd',
     evmRpcUrl: 'https://testnet.hashio.io/api',
     mirrorUrl: 'https://testnet.mirrornode.hedera.com',
+    saucer: { apiUrl: 'https://test-api.saucerswap.finance', poolContractId: '0.0.2661044', routerContractId: '0.0.19264', slippagePct: 3 },
     ...overrides,
   }
 }

@@ -133,4 +133,42 @@ describe('scorecard', () => {
       expect(pod?.positions[0]).toMatchObject({ mark_price: 0.4, mark_stale: true })
     })
   })
+
+  describe('pod B with a liquidity position', () => {
+    const add = buildEvent({ pod: 'pod_b', role: 'mike', type: 'fill', data: { kind: 'lp_add', pool_id: 'P1', lp_tokens: 100, cost_usd: 50, usdc_amount: 25, hbar_amount: 500, equity_usd: 1000 } })
+    const gas = buildEvent({ pod: 'pod_b', role: 'mike', type: 'cost', data: { kind: 'gas', amount_usd: 0.05, equity_usd: 999.95 } })
+    const card = (events: LedgerEvent[], lpPrice: number | null) =>
+      buildScorecard({ events, config: cfg, marks: new Map([['lp:P1', lpPrice]]), scope: 'pod_b', asOf: '2026-12-05T12:00:00.000Z' })
+
+    it('values the position as LP tokens times the pool price per LP token', () => {
+      expect(card([add], 0.55).equity_usd).toBeCloseTo(950 + 100 * 0.55, 9)
+    })
+
+    it('shows fees earned as growth in the LP value, not as a separate gain', () => {
+      const before = card([add], 0.5).net_pnl_usd
+      const after = card([add], 0.52).net_pnl_usd
+      expect(after - before).toBeCloseTo(2, 9)
+      expect(card([add], 0.52).costs_usd).toBe(0)
+    })
+
+    it('counts gas paid as a cost that lowers net P&L', () => {
+      const withGas = card([add, gas], 0.5)
+      expect(withGas.costs_usd).toBeCloseTo(0.05, 9)
+      expect(withGas.net_pnl_usd).toBeCloseTo(-0.05, 9)
+    })
+
+    it('moves value from the position into realized P&L when liquidity is removed', () => {
+      const remove = buildEvent({ pod: 'pod_b', role: 'mike', type: 'fill', data: { kind: 'lp_remove', pool_id: 'P1', lp_tokens: 100, proceeds_usd: 53, usdc_amount: 26, hbar_amount: 540, equity_usd: 1003 } })
+      const c = card([add, remove], null)
+      expect(c.equity_usd).toBeCloseTo(1003, 9)
+      expect(c.net_pnl_usd).toBeCloseTo(3, 9)
+      expect(c.win_rate).toBe(1)
+    })
+
+    it('equals the cash result when there is no liquidity position', () => {
+      const c = card([], null)
+      expect(c.equity_usd).toBe(1000)
+      expect(c.net_pnl_usd).toBe(0)
+    })
+  })
 })

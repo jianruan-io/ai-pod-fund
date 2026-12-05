@@ -3,7 +3,6 @@ dist/
 .env
 .env.*
 !.env.example
-!.env.tpl
 *.log
 .DS_Store
 # sprint skill: spec and test plan live in the worktree, never committed
