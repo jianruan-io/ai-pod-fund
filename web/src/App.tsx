@@ -26,8 +26,6 @@ const ENVS: Record<Env, { network: Network; topic: string | null }> = {
 type Scope = 'fund' | 'pod_a' | 'pod_b'
 const SECTIONS = [
   ['pnl', 'P&L'],
-  ['performance', 'Performance'],
-  ['positions', 'Positions'],
   ['ledger', 'Ledger'],
 ] as const
 
@@ -125,17 +123,6 @@ function Books({ view }: { view: BooksView }) {
       <section id="pnl">
         <Head title="P&L" note={view.mode === 'live' ? `USD · marked to market · measured against the real wallet balances at ${new Date(LIVE_START.at).toLocaleString()}` : 'USD · marked to market'} />
         <Statement view={view} />
-      </section>
-
-      <section id="performance">
-        <Head title="Performance" note="USD · P&L since start, one point per mark posted to the topic" />
-        <PnlChart view={view} />
-        <Performance view={view} />
-      </section>
-
-      <section id="positions">
-        <Head title="Open positions" note="USD" />
-        <Positions view={view} />
       </section>
 
       <section id="ledger">
@@ -242,160 +229,7 @@ function Statement({ view }: { view: BooksView }) {
   )
 }
 
-/** Net P&L after each mark posted to the topic, as plain numbers. */
-const W = 760
-
-/** P&L over time for the fund or one pod, relative to starting capital. */
-function PnlChart({ view }: { view: BooksView }) {
-  const [scope, setScope] = useState<Scope>('fund')
-  const start = { pod_a: view.pods.pod_a.allocation_usd, pod_b: view.pods.pod_b.allocation_usd, fund: view.pods.pod_a.allocation_usd + view.pods.pod_b.allocation_usd }
-  const pts = view.nav.map((r) => ({ t: Date.parse(r.ts), v: r[scope] - start[scope] }))
-  const H = 190, L = 56, R = 16, T = 14, B = 24
-  const body = (() => {
-    if (pts.length < 2) return <div className="empty">Not enough marks yet to draw a line.</div>
-    const t0 = pts[0]!.t, t1 = Math.max(pts[pts.length - 1]!.t, t0 + 1)
-    const lo = Math.min(0, ...pts.map((p) => p.v)), hi = Math.max(0, ...pts.map((p) => p.v))
-    const pad = (hi - lo || 1) * 0.15
-    const y0 = lo - pad, y1 = hi + pad
-    const x = (t: number) => L + ((t - t0) / (t1 - t0)) * (W - L - R)
-    const y = (v: number) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B)
-    const last = pts[pts.length - 1]!
-    const ticks = [y1 - pad, 0, y0 + pad]
-    return (
-      <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`P&L over time, ${scope}`}>
-        {ticks.map((v, i) => (
-          <g key={i}>
-            <line className={v === 0 ? 'zero' : 'grid'} x1={L} x2={W - R} y1={y(v)} y2={y(v)} />
-            <text className="axis" x={L - 8} y={y(v) + 3.5} textAnchor="end">{money(v, true)}</text>
-          </g>
-        ))}
-        <polyline className="line" points={pts.map((p) => `${x(p.t)},${y(p.v)}`).join(' ')} />
-        <circle className="dotmark" cx={x(last.t)} cy={y(last.v)} r="3.5" />
-        <text className={`tipval ${tone(last.v)}`} x={x(last.t) - 8} y={y(last.v) - 9} textAnchor="end">{money(last.v, true)}</text>
-        <text className="axis" x={L} y={H - 6}>{time(view.nav[0]!.ts)}</text>
-        <text className="axis" x={W - R} y={H - 6} textAnchor="end">{time(view.nav[view.nav.length - 1]!.ts)}</text>
-      </svg>
-    )
-  })()
-  return (
-    <div className="chartbox">
-      <div className="tabs" role="tablist" aria-label="Chart scope">
-        {(['fund', 'pod_a', 'pod_b'] as const).map((k) => (
-          <button key={k} role="tab" aria-selected={scope === k} className={scope === k ? 'on' : ''} onClick={() => setScope(k)}>{k === 'fund' ? 'Fund' : k === 'pod_a' ? 'Pod A' : 'Pod B'}</button>
-        ))}
-      </div>
-      {body}
-    </div>
-  )
-}
-
-function Performance({ view }: { view: BooksView }) {
-  const sa = view.pods.pod_a.allocation_usd
-  const sb = view.pods.pod_b.allocation_usd
-  const rows = [...view.nav].reverse()
-  return (
-    <div className="sheet tall">
-      <table>
-        <thead>
-          <tr>
-            <th>Mark time</th>
-            <th className="num">Pod A NAV</th>
-            <th className="num">Pod B NAV</th>
-            <th className="num">Fund NAV</th>
-            <th className="num">Pod A P&amp;L</th>
-            <th className="num">Pod B P&amp;L</th>
-            <th className="num">Fund P&amp;L</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={`${r.ts}-${i}`}>
-              <td className="nowrap">{time(r.ts)}</td>
-              <td className="num">{money(r.pod_a)}</td>
-              <td className="num">{money(r.pod_b)}</td>
-              <td className="num">{money(r.fund)}</td>
-              <td className={`num ${tone(r.pod_a - sa)}`}>{money(r.pod_a - sa, true)}</td>
-              <td className={`num ${tone(r.pod_b - sb)}`}>{money(r.pod_b - sb, true)}</td>
-              <td className={`num ${tone(r.fund - sa - sb)}`}>{money(r.fund - sa - sb, true)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
-function Positions({ view }: { view: BooksView }) {
-  const rows = view.positions.flatMap((p) => [
-    ...p.positions.map((x) => ({
-      key: `${p.pod}-${x.token_id}`,
-      pod: p.pod,
-      kind: x.outcome,
-      name: x.question,
-      size: `${x.shares.toLocaleString('en-US', { maximumFractionDigits: 2 })} sh`,
-      avg: x.avg_price.toFixed(3),
-      mark: x.mark_price.toFixed(3),
-      value: x.value_usd,
-      pnl: x.unrealized_pnl_usd,
-    })),
-    ...p.liquidity.map((x) => ({
-      key: `${p.pod}-lp-${x.pool_id}`,
-      pod: p.pod,
-      kind: 'LP',
-      name: `SaucerSwap USDC/HBAR · pool ${x.pool_id}`,
-      size: `${x.lp_tokens.toLocaleString('en-US', { maximumFractionDigits: 4 })} LP`,
-      avg: (x.lp_tokens > 0 ? x.cost_usd / x.lp_tokens : 0).toFixed(4),
-      mark: x.lp_price_usd.toFixed(4),
-      value: x.value_usd,
-      pnl: x.unrealized_pnl_usd,
-    })),
-  ])
-  return (
-    <div className="sheet">
-      <table>
-        <thead>
-          <tr>
-            <th>Pod</th>
-            <th>Side</th>
-            <th>Position</th>
-            <th className="num">Size</th>
-            <th className="num">Avg</th>
-            <th className="num">Mark</th>
-            <th className="num">Value</th>
-            <th className="num">Unrealized</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 && (
-            <tr><td colSpan={8} className="empty-row">No open positions</td></tr>
-          )}
-          {rows.map((r) => (
-            <tr key={r.key}>
-              <td className="tk">{r.pod === 'pod_a' ? 'A' : 'B'}</td>
-              <td>{r.kind}</td>
-              <td className="wrap">{r.name}</td>
-              <td className="num">{r.size}</td>
-              <td className="num">{r.avg}</td>
-              <td className="num">{r.mark}</td>
-              <td className="num">{money(r.value)}</td>
-              <td className={`num ${tone(r.pnl)}`}>{money(r.pnl, true)}</td>
-            </tr>
-          ))}
-          {view.positions.map((p) => (
-            <tr key={p.pod} className="cash">
-              <td className="tk">{p.pod === 'pod_a' ? 'A' : 'B'}</td>
-              <td>Cash</td>
-              <td colSpan={4}>{p.pod === 'pod_a' ? 'Polymarket pod' : 'SaucerSwap pod'}</td>
-              <td className="num">{money(p.cash_usd)}</td>
-              <td></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
+/** Every event on the topic, newest first, each with its proof on HashScan. */
 function Blotter({ view }: { view: BooksView }) {
   const rows = [...view.blotter].reverse()
   return (
