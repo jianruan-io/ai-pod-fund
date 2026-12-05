@@ -19,7 +19,7 @@ export interface HcsMirror {
 }
 
 function defaultFactory(settings: HederaSettings): HcsClient {
-  const client = Client.forTestnet()
+  const client = settings.network === 'mainnet' ? Client.forMainnet() : Client.forTestnet()
   client.setOperator(settings.accountId, PrivateKey.fromStringECDSA(settings.privateKey))
   return {
     async submit(topicId, message) {

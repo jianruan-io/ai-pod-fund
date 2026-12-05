@@ -56,8 +56,23 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ROLE: 'mike', MODE: 'demo' })).toThrow(ConfigError)
   })
 
-  it('refuses live mode because it is not built yet', () => {
-    expect(() => loadConfig({ ROLE: 'mike', MODE: 'live' })).toThrow(/live trading is not built yet/)
+  it('refuses live mode without a deadline, a mainnet topic and, for Sherlock, Polymarket keys', () => {
+    expect(() => loadConfig({ ROLE: 'mike', MODE: 'live' })).toThrow(/LIVE_DEADLINE_ISO/)
+    expect(() => loadConfig({ ROLE: 'mike', MODE: 'live', LIVE_DEADLINE_ISO: '2026-12-06T11:00:00-05:00' })).toThrow(/HEDERA_MAINNET/)
+    const hedera = { HEDERA_MAINNET_ACCOUNT_ID: '0.0.1', HEDERA_MAINNET_PRIVATE_KEY: 'k', HEDERA_MAINNET_TOPIC_ID: '0.0.2' }
+    expect(() => loadConfig({ ROLE: 'sherlock', MODE: 'live', LIVE_DEADLINE_ISO: '2026-12-06T11:00:00-05:00', ...hedera })).toThrow(/POLYMARKET_PRIVATE_KEY/)
+    expect(() => loadConfig({ ROLE: 'mike', MODE: 'live', LIVE_DEADLINE_ISO: '2026-12-06T11:00:00', ...hedera })).toThrow(/with a zone/)
+  })
+
+  it('builds a live config on mainnet with small default caps', () => {
+    const c = loadConfig({
+      ROLE: 'mike', MODE: 'live', LIVE_DEADLINE_ISO: '2026-12-06T11:00:00-05:00',
+      HEDERA_MAINNET_ACCOUNT_ID: '0.0.1', HEDERA_MAINNET_PRIVATE_KEY: 'k', HEDERA_MAINNET_TOPIC_ID: '0.0.2',
+    })
+    expect(c.hedera).toMatchObject({ network: 'mainnet', topicId: '0.0.2' })
+    expect(c.live).toMatchObject({ maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8 })
+    expect(c.saucer).toMatchObject({ poolContractId: '0.0.1462797', routerContractId: '0.0.3045981', whbarTokenId: '0.0.1456986' })
+    expect(c.ledgerPath).toBe('data/live.jsonl')
   })
 
   it('reads defaults for a valid paper config', () => {

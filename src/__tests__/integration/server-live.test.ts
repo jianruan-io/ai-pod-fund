@@ -1,0 +1,85 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { createMock, type DeepMocked } from '@golevelup/ts-vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { createFundServer } from '../../server.js'
+import { Ledger } from '../../ledger.js'
+import type { PolymarketClient } from '../../venues/polymarket.js'
+import type { PythClient } from '../../venues/pyth.js'
+import type { SaucerSwapClient } from '../../venues/saucerswap.js'
+import type { PolymarketLive } from '../../venues/polymarket-live.js'
+import { buildBook, buildConfig } from '../__fixtures__/builders.js'
+
+const why = 'Resolves this afternoon and the book still prices the old news, so YES is cheap.'
+
+describe('fund server in live mode', () => {
+  let dir: string
+  let polymarket: DeepMocked<PolymarketClient>
+  let live: DeepMocked<PolymarketLive>
+  const clients: Client[] = []
+  const posted: string[] = []
+
+  async function start() {
+    const config = buildConfig({
+      mode: 'live', orderCapPct: 40, fundBankrollUsd: 10, podStartUsd: { pod_a: 5, pod_b: 5 }, ledgerPath: join(dir, 'live.jsonl'),
+      live: { deadlineIso: '2099-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, minRationaleChars: 40 },
+    })
+    const ledger = new Ledger(config.ledgerPath)
+    ledger.append({ role: 'tywin', mode: 'live', pod: 'pod_a', type: 'allocation', data: { amount_usd: 5, previous_usd: 0, equity_usd: 5 } })
+    const server = createFundServer({
+      config, ledger, polymarket, pyth: createMock<PythClient>(), saucer: createMock<SaucerSwapClient>(), polymarketLive: live,
+      mirror: { configured: true, post: async (e) => void posted.push(e.type), close: () => {} },
+    })
+    const [a, b] = InMemoryTransport.createLinkedPair()
+    const client = new Client({ name: 'test', version: '1' })
+    await Promise.all([server.connect(a), client.connect(b)])
+    clients.push(client)
+    return client
+  }
+  const call = async (c: Client, args: Record<string, unknown>) =>
+    JSON.parse(((await c.callTool({ name: 'polymarket_place_order', arguments: args })) as any).content[0].text) as Record<string, any>
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'live-'))
+    posted.length = 0
+    polymarket = createMock<PolymarketClient>()
+    live = createMock<PolymarketLive>()
+    polymarket.getOrderbook.mockResolvedValue(buildBook())
+    polymarket.getMarketByToken.mockResolvedValue({ market_id: 'M1', question: 'Will it rain?', outcome: 'Yes' })
+    polymarket.getMarketEnd.mockResolvedValue('2026-12-06T10:00:00Z')
+    polymarket.getSettlement.mockResolvedValue({ settled: false })
+    live.buy.mockResolvedValue({ orderId: '0xorder1', txHashes: ['0xabc'] })
+  })
+  afterEach(async () => {
+    await Promise.all(clients.splice(0).map((c) => c.close()))
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('sends a real order only after an intent is on the chain, and records the order id and Polygon hash', async () => {
+    const c = await start()
+    const res = await call(c, { token_id: '111', side: 'buy', size_usd: 2, confidence: 0.9, rationale: why })
+    expect(res).toMatchObject({ ok: true, mode: 'live', simulated: false, order_id: '0xorder1' })
+    expect(res.polygonscan_urls).toEqual(['https://polygonscan.com/tx/0xabc'])
+    expect(posted).toEqual(['state_change', 'fill'])
+    expect(live.buy).toHaveBeenCalledWith({ tokenId: '111', usd: 2, maxPrice: 0.43 })
+  })
+
+  it('vetoes a buy with low confidence and never calls Polymarket', async () => {
+    const c = await start()
+    const res = await call(c, { token_id: '111', side: 'buy', size_usd: 2, confidence: 0.5, rationale: why })
+    expect(res).toMatchObject({ ok: false, error: { code: 'VETOED' } })
+    expect(live.buy).not.toHaveBeenCalled()
+    expect(posted).toEqual(['veto'])
+  })
+
+  it('vetoes a market that resolves after the deadline', async () => {
+    polymarket.getMarketEnd.mockResolvedValue('2100-01-01T00:00:00Z')
+    const c = await start()
+    const res = await call(c, { token_id: '111', side: 'buy', size_usd: 2, confidence: 0.95, rationale: why })
+    expect(res.error.message).toMatch(/after the deadline/)
+    expect(live.buy).not.toHaveBeenCalled()
+  })
+})

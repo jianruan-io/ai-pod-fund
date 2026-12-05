@@ -106,6 +106,13 @@ export class PolymarketClient {
     return { market_id: String(m.id), question: m.question, outcome: tokens.indexOf(tokenId) === 1 ? 'No' : 'Yes' }
   }
 
+  /** When the market for this token ends, as the venue publishes it; null when it gives none. */
+  async getMarketEnd(tokenId: string): Promise<string | null> {
+    const raw = (await this.get(`${GAMMA}/markets?clob_token_ids=${tokenId}`)) as Raw[]
+    const end = raw[0]?.endDate
+    return typeof end === 'string' && Number.isFinite(Date.parse(end)) ? end : null
+  }
+
   async getSettlement(marketId: string): Promise<{ settled: false } | { settled: true; winning_token_id: string }> {
     // The list query hides closed markets, so ask for this one market directly.
     const m = (await this.get(`${GAMMA}/markets/${marketId}`)) as Raw | null
