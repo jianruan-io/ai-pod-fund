@@ -8,7 +8,7 @@ channels: [ai-pod-fund-test]
 respond_to: owner-only
 session_scope: channel
 model: default
-trigger: workflow tick (workflows/tick.yaml) after Sherlock and Mike, or @mention
+trigger: workflow tick (workflows/test-fund-cycle-every-30min.yaml) after Sherlock and Mike, or @mention
 tools: [ai-pod-fund-paper]
 writes: allocation and halt decisions; posts the summary in #ai-pod-fund-test
 human_gate: the operator decides anything beyond paper mode

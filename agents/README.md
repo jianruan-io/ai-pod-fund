@@ -5,7 +5,7 @@ Three agents run the fund inside [Buzz](https://buzz.orbbit.co): Tywin (CIO, ris
 ```
 agents/
 ├── AGENTS.md                 rules every fund agent follows
-├── workflows/tick.yaml       Buzz workflow: wakes Sherlock, Mike, then Tywin every 30 minutes
+├── workflows/*-fund-cycle-every-30min.yaml   Buzz workflows (test and live): wakes Sherlock, Mike, then Tywin every 30 minutes
 ├── cio-tywin/
 ├── pm-a-sherlock/
 └── pm-b-mike/
@@ -23,7 +23,7 @@ All three start the same server (`dist/server.js`), but each sets its own `ROLE`
 1. `pnpm env:fill` once to fill `.env` from 1Password (the server reads secrets from the repo's `.env`).
 2. `pnpm agents:workspaces` builds the server and creates `~/ai-pod-fund-workspaces/test/<agent>/` for each agent, with links to its `AGENTS.md` and settings and a generated `.mcp.json`. Rerun it if the repo moves.
 3. In Buzz, set each agent's Settings, Workspace to its folder under `~/ai-pod-fund-workspaces/test/`, add it to the `ai-pod-fund-test` channel, set respond to owner only, and leave Instructions empty.
-4. Optional: create the tick workflow from `agents/workflows/tick.yaml` (Workflows, Create workflow, YAML tab).
+4. Optional: create the tick workflow from `agents/workflows/test-fund-cycle-every-30min.yaml` (Workflows, Create workflow, YAML tab).
 
 ## Set up live (real money)
 
@@ -32,5 +32,5 @@ Same three agents, re-pointed to live folders. While they point at live, they ar
 1. You run `pnpm live:env` (fills `.env.live` from 1Password) and `pnpm setup:hedera:live` (creates the mainnet topic once). Put the topic id in `LIVE_TOPIC` in `web/src/App.tsx` so the page's Live toggle shows it.
 2. `pnpm agents:workspaces:live` builds the server and makes `~/ai-pod-fund-workspaces/live/<agent>/`.
 3. In Buzz, for each existing agent: Settings, Workspace, point it to its folder under `~/ai-pod-fund-workspaces/live/`. Create the channel `ai-pod-fund-live`, add the three agents, owner only. To go back to test, point them back at `.../test/`.
-4. Create the workflow from `agents/workflows/tick-live.yaml` (starts disabled). Run it once by hand, check the page, then enable it.
+4. Create the workflow from `agents/workflows/live-fund-cycle-every-30min.yaml` (starts disabled). Run it once by hand, check the page, then enable it.
 5. Kill switch: ask Tywin to halt the fund, or disable the workflow.

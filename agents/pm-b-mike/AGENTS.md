@@ -8,7 +8,7 @@ channels: [ai-pod-fund-test]
 respond_to: owner-only
 session_scope: channel
 model: default
-trigger: workflow tick (workflows/tick.yaml), or @mention
+trigger: workflow tick (workflows/test-fund-cycle-every-30min.yaml), or @mention
 tools: [ai-pod-fund-paper]
 writes: real liquidity transactions on Hedera testnet; posts in #ai-pod-fund-test
 human_gate: none on testnet; the operator decides before mainnet
