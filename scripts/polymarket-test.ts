@@ -5,6 +5,7 @@ import { createSecureClient, OrderSide } from '@polymarket/client'
 import { privateKey } from '@polymarket/client/viem'
 
 const CAP_USD = 2
+const show = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === 'bigint' ? x.toString() : x), 2)
 
 try {
   process.loadEnvFile('.env.polymarket')
@@ -69,7 +70,7 @@ console.log(`market: ${market.question ?? slug}`)
 console.log(`will buy YES with up to $${amount.toFixed(2)} (cap $${CAP_USD})`)
 
 const approvals = await client.fetchTradingApprovalsState()
-console.log('trading approvals state:', JSON.stringify(approvals))
+console.log('trading approvals state:', show(approvals))
 
 if (!execute) {
   console.log('\nDRY RUN: nothing was placed. Re-run with --execute to place the order.')
@@ -89,5 +90,5 @@ for (const h of hashes) console.log(`settled: https://polygonscan.com/tx/${h}`)
 
 const positions = await client.listPositions({ conditionId: market.conditionId! }).firstPage()
 const held = positions.items.find((p) => p.assetId === assetId)
-console.log('position:', held ? JSON.stringify(held, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)) : 'not visible yet')
+console.log('position:', held ? show(held) : 'not visible yet')
 process.exit(0)
