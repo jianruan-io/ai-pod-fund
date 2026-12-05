@@ -378,7 +378,7 @@ async function main(): Promise<void> {
     saucer: new SaucerSwapClient(
       config.saucer,
       fetch,
-      config.hedera ? createHederaSaucerExecutor(config.hedera, config.saucer) : undefined,
+      config.hedera ? createHederaSaucerExecutor(config.hedera, config.saucer, config.mirrorUrl) : undefined,
       config.hedera ? [config.hedera.privateKey] : [],
     ),
     mirror: createHcsMirror(config.hedera),

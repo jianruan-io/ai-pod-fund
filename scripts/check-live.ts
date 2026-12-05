@@ -26,7 +26,7 @@ let pythTx = ''
 
 const mirrorConfig = loadConfig({ ...process.env, ROLE: 'tywin', MODE: 'paper' })
 const mirror = createHcsMirror(mirrorConfig.hedera)
-const executor = mirrorConfig.hedera ? createHederaSaucerExecutor(mirrorConfig.hedera, mirrorConfig.saucer) : undefined
+const executor = mirrorConfig.hedera ? createHederaSaucerExecutor(mirrorConfig.hedera, mirrorConfig.saucer, mirrorConfig.mirrorUrl) : undefined
 
 async function session(role: 'tywin' | 'sherlock' | 'mike') {
   const config = loadConfig({ ...process.env, ROLE: role, MODE: 'paper', LEDGER_PATH: ledgerPath })

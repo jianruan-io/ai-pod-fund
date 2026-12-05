@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { createMock, type DeepMocked } from '@golevelup/ts-vitest'
 import { readFileSync } from 'node:fs'
-import { SaucerSwapClient, type SaucerExecutor } from '../../venues/saucerswap.js'
+import { SaucerSwapClient, evmAddressOf, type SaucerExecutor } from '../../venues/saucerswap.js'
 import { ToolError } from '../../errors.js'
 
 const pools = JSON.parse(readFileSync(new URL('../__fixtures__/saucer-pools.json', import.meta.url), 'utf8')) as Array<Record<string, any>>
@@ -134,5 +134,22 @@ describe('SaucerSwapClient', () => {
       const err = await rejectedWith(new SaucerSwapClient(settings, fakeFetch(pools), executor).removeLiquidity(0))
       expect(err.code).toBe('BAD_INPUT')
     })
+  })
+})
+
+describe('evmAddressOf', () => {
+  it('returns the EVM alias address the mirror node reports for the account', async () => {
+    const calls: string[] = []
+    const fn = (async (url: string) => {
+      calls.push(url)
+      return new Response(JSON.stringify({ evm_address: '0xabc0000000000000000000000000000000000def' }), { status: 200 })
+    }) as unknown as typeof fetch
+    expect(await evmAddressOf('0.0.1234', 'https://testnet.mirrornode.hedera.com', fn)).toBe('0xabc0000000000000000000000000000000000def')
+    expect(calls[0]).toBe('https://testnet.mirrornode.hedera.com/api/v1/accounts/0.0.1234')
+  })
+
+  it('throws UPSTREAM_ERROR when the mirror node has no address for the account', async () => {
+    const fn = (async () => new Response('not found', { status: 404 })) as unknown as typeof fetch
+    await expect(evmAddressOf('0.0.1234', 'https://testnet.mirrornode.hedera.com', fn)).rejects.toMatchObject({ code: 'UPSTREAM_ERROR' })
   })
 })

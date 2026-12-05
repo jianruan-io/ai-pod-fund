@@ -193,6 +193,23 @@ const ROUTER_ABI = new Interface([
 /** Hedera ids map to a 20-byte EVM address: the number, zero-padded ("long zero" form). */
 const longZero = (id: string) => `0x${BigInt(id.split('.')[2]!).toString(16).padStart(40, '0')}`
 
+/**
+ * The router sends tokens to an EVM address. For an account with an ECDSA key that must be the account's
+ * alias address (from the mirror node); the long-zero form makes the router's token transfer revert.
+ */
+export async function evmAddressOf(accountId: string, mirrorUrl: string, fetchFn: Fetch = fetch): Promise<string> {
+  let res: Response
+  try {
+    res = await fetchFn(`${mirrorUrl}/api/v1/accounts/${accountId}`)
+  } catch (err) {
+    throw new ToolError('UPSTREAM_ERROR', `mirror node request failed: ${(err as Error).message}`)
+  }
+  if (!res.ok) throw new ToolError('UPSTREAM_ERROR', `mirror node answered ${res.status} for account ${accountId}`)
+  const body = (await res.json()) as { evm_address?: string }
+  if (!body.evm_address) throw new ToolError('UPSTREAM_ERROR', `mirror node has no EVM address for account ${accountId}`)
+  return body.evm_address
+}
+
 const WHBAR_TOKEN_TESTNET = '0.0.15058'
 const toUnits = (x: number, decimals: number) => BigInt(Math.floor(x * 10 ** decimals))
 const fromUnits = (x: bigint, decimals: number) => Number(x) / 10 ** decimals
@@ -200,13 +217,15 @@ const fromUnits = (x: bigint, decimals: number) => Number(x) / 10 ** decimals
 export function createHederaSaucerExecutor(
   hedera: { accountId: string; privateKey: string },
   saucer: SaucerSettings,
+  mirrorUrl: string,
   whbarTokenId = WHBAR_TOKEN_TESTNET,
 ): SaucerExecutor & { close(): void } {
   const client = Client.forTestnet()
   const account = AccountId.fromString(hedera.accountId)
   client.setOperator(account, PrivateKey.fromStringECDSA(hedera.privateKey))
   const router = ContractId.fromString(saucer.routerContractId)
-  const me = longZero(hedera.accountId)
+  let myAddress: string | undefined
+  const me = async () => (myAddress ??= await evmAddressOf(hedera.accountId, mirrorUrl))
   const deadline = () => BigInt(Math.floor(Date.now() / 1000) + 300)
   const addr = longZero
   const associated = new Set<string>()
@@ -244,7 +263,7 @@ export function createHederaSaucerExecutor(
   return {
     async swapHbarForUsdc(a) {
       await associate(a.usdcTokenId)
-      const r = await call('swapExactETHForTokens', [toUnits(a.minUsdc, USDC_DECIMALS), [addr(whbarTokenId), addr(a.usdcTokenId)], me, deadline()], a.hbar, 1_000_000)
+      const r = await call('swapExactETHForTokens', [toUnits(a.minUsdc, USDC_DECIMALS), [addr(whbarTokenId), addr(a.usdcTokenId)], await me(), deadline()], a.hbar, 1_000_000)
       const amounts = r.decoded[0] as bigint[]
       return { txId: r.txId, usdcOut: fromUnits(amounts[amounts.length - 1]!, USDC_DECIMALS), feeHbar: r.feeHbar }
     },
@@ -253,7 +272,7 @@ export function createHederaSaucerExecutor(
       await approve(a.usdcTokenId, toUnits(a.usdc, USDC_DECIMALS))
       const r = await call(
         'addLiquidityETH',
-        [addr(a.usdcTokenId), toUnits(a.usdc, USDC_DECIMALS), toUnits(a.minUsdc, USDC_DECIMALS), toUnits(a.minHbar, HBAR_DECIMALS), me, deadline()],
+        [addr(a.usdcTokenId), toUnits(a.usdc, USDC_DECIMALS), toUnits(a.minUsdc, USDC_DECIMALS), toUnits(a.minHbar, HBAR_DECIMALS), await me(), deadline()],
         a.hbar,
         1_500_000,
       )
@@ -268,7 +287,7 @@ export function createHederaSaucerExecutor(
       await approve(a.lpTokenId, toUnits(a.lpTokens, LP_DECIMALS))
       const r = await call(
         'removeLiquidityETH',
-        [addr(a.usdcTokenId), toUnits(a.lpTokens, LP_DECIMALS), toUnits(a.minUsdc, USDC_DECIMALS), toUnits(a.minHbar, HBAR_DECIMALS), me, deadline()],
+        [addr(a.usdcTokenId), toUnits(a.lpTokens, LP_DECIMALS), toUnits(a.minUsdc, USDC_DECIMALS), toUnits(a.minHbar, HBAR_DECIMALS), await me(), deadline()],
         0,
         1_500_000,
       )
