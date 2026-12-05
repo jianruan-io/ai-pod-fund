@@ -210,6 +210,7 @@ export function createFundServer(deps: ServerDeps): Server {
   async function settleOpenPositions(): Promise<void> {
     const books = replay(bookEvents(), config)
     const cache = new Map<string, Awaited<ReturnType<PolymarketClient['getSettlement']>>>()
+    let settledAny = false
     for (const pod of ['pod_a', 'pod_b'] as Pod[]) {
       for (const pos of books.pods[pod].positions) {
         let s = cache.get(pos.market_id)
@@ -226,7 +227,14 @@ export function createFundServer(deps: ServerDeps): Server {
         const payout = won ? pos.shares : 0
         const equity = podEquity(books.pods[pod], new Map()) - pos.shares * pos.avgPrice + payout
         await record({ pod, type: 'fill', data: { kind: 'settlement', token_id: pos.token_id, market_id: pos.market_id, shares: pos.shares, payout_usd: payout, won, equity_usd: equity } })
+        settledAny = true
       }
+    }
+    // the page draws its P&L curve from marks, so post one right after a settlement: otherwise the result is on the chain but not on the curve
+    if (settledAny) {
+      const events = bookEvents()
+      const books2 = replay(events, config)
+      await postMarkIfChanged(events, books2, await allMarks(books2))
     }
   }
 

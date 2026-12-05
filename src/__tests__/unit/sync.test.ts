@@ -46,6 +46,27 @@ describe('fetchTopicMessages', () => {
     expect(calls).toHaveLength(3)
   })
 
+  it('joins a message that Hedera split into chunks back into one', async () => {
+    const whole = JSON.stringify({ id: 'x', note: 'a'.repeat(30) })
+    const tx = { account_id: '0.0.5', transaction_valid_start: '1796511913.468210175' }
+    const fn = (async () =>
+      new Response(
+        JSON.stringify({
+          messages: [
+            { message: b64('first'), sequence_number: 1, consensus_timestamp: '1796000000.000000001' },
+            { message: b64(whole.slice(0, 20)), sequence_number: 2, consensus_timestamp: '1796000000.000000002', chunk_info: { initial_transaction_id: tx, number: 1, total: 2 } },
+            { message: b64(whole.slice(20)), sequence_number: 3, consensus_timestamp: '1796000000.000000003', chunk_info: { initial_transaction_id: tx, number: 2, total: 2 } },
+            { message: b64('last'), sequence_number: 4, consensus_timestamp: '1796000000.000000004' },
+          ],
+          links: { next: null },
+        }),
+        { status: 200 },
+      )) as unknown as typeof fetch
+    const msgs = await fetchTopicMessages(MIRROR, '0.0.9', fn)
+    expect(msgs.map((m) => m.text)).toEqual(['first', whole, 'last'])
+    expect(msgs[1]).toMatchObject({ sequence_number: 2, consensus_timestamp: '1796000000.000000002' })
+  })
+
   it('fails with UPSTREAM_ERROR when the mirror node is down', async () => {
     const { fn } = fakeMirror([], 100, true)
     await expect(fetchTopicMessages(MIRROR, '0.0.9', fn)).rejects.toMatchObject({ code: 'UPSTREAM_ERROR' })
