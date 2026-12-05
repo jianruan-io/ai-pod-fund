@@ -1,7 +1,7 @@
 // Operator run, real money: `pnpm polymarket:test -- --slug <market-slug>` is a DRY RUN (reads only, places nothing).
 // Add `--execute` to place ONE small market buy. Spend is capped at $2 here no matter what is passed.
 // Keys come from .env.polymarket (filled once by `pnpm polymarket:env`, which only you run); nothing is printed.
-import { createSecureClient, OrderSide } from '@polymarket/client'
+import { createSecureClient, forkEnvironmentConfig, OrderSide } from '@polymarket/client'
 import { privateKey } from '@polymarket/client/viem'
 
 const CAP_USD = 2
@@ -54,6 +54,8 @@ if (!/^0x[0-9a-fA-F]{40}$/.test(address)) {
 const client = await createSecureClient({
   wallet: address as `0x${string}`,
   signer: privateKey(`0x${hex}` as `0x${string}`),
+  // the SDK's default free Polygon RPC (polygon.drpc.org) can reject calls with 400; override with POLYGON_RPC_URL
+  environment: forkEnvironmentConfig({ name: 'production-rpc', rpc: process.env.POLYGON_RPC_URL ?? 'https://polygon-bor-rpc.publicnode.com' }),
 })
 
 const { walletType } = client.account
