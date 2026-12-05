@@ -8,7 +8,8 @@
       ],
       "env": {
         "ROLE": "sherlock",
-        "MODE": "paper"
+        "MODE": "paper",
+        "LEDGER_PATH": "__LEDGER__"
       }
     }
   }
