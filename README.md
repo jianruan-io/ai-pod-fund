@@ -16,6 +16,10 @@ Status values: `planned` (in the spec, no code), `built` (code written, unit and
 
 The server reads its role from the `ROLE` environment variable. The pod of a trade comes from the role, never from a tool input.
 
+## Agents in Buzz
+
+The three agents are defined in [`agents/`](agents/README.md), in the same layout as Orbbit's Buzz agents (`AGENTS.md`, `.mcp.json`, `.claude/settings.json`). Set up with `pnpm agents:workspaces`.
+
 ## MCP tools
 
 | Tool | Group | Chain | tywin | sherlock | mike | Status | How it is verified |

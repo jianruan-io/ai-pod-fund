@@ -4,13 +4,13 @@ owner: Jian
 computer: Jian's Mac
 workspace: ~/ai-pod-fund-workspaces/test/pm-a-sherlock
 role: sherlock
-channels: [fund]
+channels: [ai-pod-fund-test]
 respond_to: owner-only
 session_scope: channel
 model: default
 trigger: workflow tick (workflows/tick.yaml), or @mention
 tools: [ai-pod-fund-paper]
-writes: paper trades on Polymarket; posts in #fund
+writes: paper trades on Polymarket; posts in #ai-pod-fund-test
 human_gate: none in paper mode; Jian decides before any real money
 reviewed: 2026-12-05
 ---

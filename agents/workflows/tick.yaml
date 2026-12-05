@@ -1,5 +1,5 @@
-# One fund tick in #fund: Sherlock and Mike act, then Tywin reviews.
-# Create it from #fund in Buzz: Workflows -> Create workflow -> YAML tab -> paste this file.
+# One fund tick in #ai-pod-fund-test: Sherlock and Mike act, then Tywin reviews.
+# Create it from #ai-pod-fund-test in Buzz: Workflows -> Create workflow -> YAML tab -> paste this file.
 # To change it: edit here, merge, then paste into the workflow's Edit -> YAML tab. Buzz runs schedules on UTC.
 name: Fund tick
 description: Every 30 minutes, wake Sherlock and Mike to act, then Tywin to review and post the summary.

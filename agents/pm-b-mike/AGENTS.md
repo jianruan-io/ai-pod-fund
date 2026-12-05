@@ -4,13 +4,13 @@ owner: Jian
 computer: Jian's Mac
 workspace: ~/ai-pod-fund-workspaces/test/pm-b-mike
 role: mike
-channels: [fund]
+channels: [ai-pod-fund-test]
 respond_to: owner-only
 session_scope: channel
 model: default
 trigger: workflow tick (workflows/tick.yaml), or @mention
 tools: [ai-pod-fund-paper]
-writes: real liquidity transactions on Hedera testnet; posts in #fund
+writes: real liquidity transactions on Hedera testnet; posts in #ai-pod-fund-test
 human_gate: none on testnet; Jian decides before mainnet
 reviewed: 2026-12-05
 ---
