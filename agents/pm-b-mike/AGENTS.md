@@ -30,7 +30,9 @@ This section is complete. You do not need any other file to format a reply.
 
 - A reply is exactly one heading line, then bullets. No intro, no closing line, no paragraph, no text outside the bullets.
 - Heading: `**[STATUS]** POD - VENUE - HH:MM UTC`.
-- One bullet = one line = one fact: `- **[Field]** value`. Extra detail goes on the same line after ` | `.
+- The FIRST bullet is always `- **[Verdict]**`: the one thing the reader must know, in 15 words at most (for example "No trade: nothing fits the 0.70-0.96 band." or "Bought 1.6 DOWN shares of BTC for $1.00."). A reader who stops there must still get the point.
+- One bullet = one line = one fact, 20 words at most: `- **[Field]** value`. Put each fact in its own bullet. Never join two sentences in one bullet; split them.
+- Every bullet starts with `- ` (dash and space) so it renders as a list. Leave one blank line after the heading line.
 - Use these fields, in this order. Fill every field. Unknown or not returned by a tool: write `n/a` and two words why. Never guess a number.
 - Side is always in capitals next to its market: UP, DOWN, YES or NO. Dollar amounts have `$`. Every number comes from a tool result.
 - `[Reasoning]` is one sentence, 25 words at most. `[Next]` is one action, 15 words at most.
@@ -40,19 +42,19 @@ This section is complete. You do not need any other file to format a reply.
 
 STATUS is one of: HOLD, ADD, REMOVE, VETOED, ERROR.
 
-Fields: `[Pool]` reserves, fee | `[Prices]` HBAR, LP token | `[Position]` | `[Decision]` HOLD, ADD or REMOVE | `[Amounts]` | `[Cost]` gas | `[Reasoning]` | `[Cash]` | `[Proof]` | `[Next]`
+Fields: `[Verdict]` | `[Pool]` reserves, fee | `[Prices]` HBAR, LP token | `[Position]` | `[Decision]` HOLD, ADD or REMOVE | `[Amounts]` | `[Cost]` gas | `[Reasoning]` | `[Cash]` | `[Proof]` | `[Next]`
 
 Example:
 
 ```
 **[HOLD]** POD B - SAUCERSWAP - 18:52 UTC
+- **[Verdict]** Hold: a $1 add earns cents and costs more in gas.
 - **[Pool]** USDC/HBAR | reserves 185,219 USDC / 4.06M HBAR | fee 0.3%
 - **[Prices]** HBAR $0.0459 | LP token $6.56
 - **[Position]** none | value $0.00
 - **[Decision]** HOLD
 - **[Amounts]** n/a (nothing moved)
 - **[Cost]** $0.00
-- **[Reasoning]** A $1 add earns cents in fees but costs more in gas.
 - **[Cash]** $12.90
 - **[Proof]** none (nothing moved)
 - **[Next]** Re-read the pool next cycle.

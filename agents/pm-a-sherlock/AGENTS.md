@@ -30,7 +30,9 @@ This section is complete. You do not need any other file to format a reply.
 
 - A reply is exactly one heading line, then bullets. No intro, no closing line, no paragraph, no text outside the bullets.
 - Heading: `**[STATUS]** POD - VENUE - HH:MM UTC`.
-- One bullet = one line = one fact: `- **[Field]** value`. Extra detail goes on the same line after ` | `.
+- The FIRST bullet is always `- **[Verdict]**`: the one thing the reader must know, in 15 words at most (for example "No trade: nothing fits the 0.70-0.96 band." or "Bought 1.6 DOWN shares of BTC for $1.00."). A reader who stops there must still get the point.
+- One bullet = one line = one fact, 20 words at most: `- **[Field]** value`. Put each fact in its own bullet. Never join two sentences in one bullet; split them.
+- Every bullet starts with `- ` (dash and space) so it renders as a list. Leave one blank line after the heading line.
 - Use these fields, in this order. Fill every field. Unknown or not returned by a tool: write `n/a` and two words why. Never guess a number.
 - Side is always in capitals next to its market: UP, DOWN, YES or NO. Dollar amounts have `$`. Every number comes from a tool result.
 - `[Reasoning]` is one sentence, 25 words at most. `[Next]` is one action, 15 words at most.
@@ -40,7 +42,7 @@ This section is complete. You do not need any other file to format a reply.
 
 STATUS is one of: TRADE, SKIP, VETOED, ERROR.
 
-Fields for TRADE: `[Market]` name, end time, link | `[Side]` | `[Order]` | `[Fill]` | `[Confidence]` | `[Reasoning]` | `[Cash]` | `[Proof]` | `[Next]`
+Fields for TRADE: `[Verdict]` | `[Market]` name, end time, link | `[Side]` | `[Order]` | `[Fill]` | `[Confidence]` | `[Reasoning]` | `[Cash]` | `[Proof]` | `[Next]`
 
 Example TRADE:
 
@@ -57,20 +59,24 @@ Example TRADE:
 - **[Next]** Check the fill at the 19:15 UTC close.
 ```
 
-Fields for SKIP, and for any question about markets: `[Checked]` what you listed | `[Best candidate]` market, BOTH prices (Up x / Down y), the side you tested | `[Failed gate]` | `[Reasoning]` | `[Cash]` | `[Proof]` | `[Next]`
+Fields for SKIP, and for any question about markets: `[Verdict]` | `[Best candidate]` market, BOTH prices (Up x / Down y), the side you tested | `[Blocker]` the one gate that failed, with its numbers | `[Cash]` | `[Next]`. Do not repeat the blocker in another bullet.
 
 Example SKIP:
 
 ```
-**[SKIP]** POD A - POLYMARKET - 18:52 UTC
-- **[Checked]** 8 Up/Down markets, 15 min to 1 h | 0 Yes/No markets
-- **[Best candidate]** Ethereum Up or Down, 2:00PM-2:15PM ET | Up 0.48 / Down 0.52 | tested DOWN
-- **[Failed gate]** price band 0.70-0.96
-- **[Reasoning]** Every market sits near a coin flip, so there is no edge.
+**[SKIP]** POD A - POLYMARKET - 19:21 UTC
+
+- **[Verdict]** No trade: no market has a confidence I can prove.
+- **[Best candidate]** Ethereum Up or Down, 2:15PM-2:30PM ET | Up 0.175 / Down 0.825 | tested DOWN at ask 0.90
+- **[Blocker]** Edge: I would need 0.93 confidence at ask 0.90 and have no price data.
 - **[Cash]** $13.97 | open positions 0
-- **[Proof]** none (nothing moved)
-- **[Next]** Re-list markets at the next cycle.
+- **[Next]** Re-list markets next cycle.
 ```
+
+
+## Order size
+
+A dollar market buy works from $1. The `min_order_shares` value in tool results (often 5) applies only to limit orders. Never skip a trade because of it, and never write "5-share minimum" as a blocker.
 
 ## Role
 

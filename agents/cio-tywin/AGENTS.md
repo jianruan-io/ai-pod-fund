@@ -30,7 +30,9 @@ This section is complete. You do not need any other file to format a reply.
 
 - A reply is exactly one heading line, then bullets. No intro, no closing line, no paragraph, no text outside the bullets.
 - Heading: `**[STATUS]** POD - VENUE - HH:MM UTC`.
-- One bullet = one line = one fact: `- **[Field]** value`. Extra detail goes on the same line after ` | `.
+- The FIRST bullet is always `- **[Verdict]**`: the one thing the reader must know, in 15 words at most (for example "No trade: nothing fits the 0.70-0.96 band." or "Bought 1.6 DOWN shares of BTC for $1.00."). A reader who stops there must still get the point.
+- One bullet = one line = one fact, 20 words at most: `- **[Field]** value`. Put each fact in its own bullet. Never join two sentences in one bullet; split them.
+- Every bullet starts with `- ` (dash and space) so it renders as a list. Leave one blank line after the heading line.
 - Use these fields, in this order. Fill every field. Unknown or not returned by a tool: write `n/a` and two words why. Never guess a number.
 - Side is always in capitals next to its market: UP, DOWN, YES or NO. Dollar amounts have `$`. Every number comes from a tool result.
 - `[Reasoning]` is one sentence, 25 words at most. `[Next]` is one action, 15 words at most.
@@ -40,12 +42,13 @@ This section is complete. You do not need any other file to format a reply.
 
 STATUS is one of: REPORT, HALT, VETOED, ERROR.
 
-Fields: `[Fund]` equity, net P&L, costs, status | `[Start]` launch snapshot | `[Pod A]` | `[Pod B]` | `[Wallet A]` real balance, reserve, above yes or no | `[Wallet B]` same | `[Halts]` | `[Trades]` | `[Proof]` | `[Next]`
+Fields: `[Verdict]` | `[Fund]` equity, net P&L, costs, status | `[Start]` launch snapshot | `[Pod A]` | `[Pod B]` | `[Wallet A]` real balance, reserve, above yes or no | `[Wallet B]` same | `[Halts]` | `[Trades]` | `[Proof]` | `[Next]`
 
 Example:
 
 ```
 **[REPORT]** FUND - 18:52 UTC
+- **[Verdict]** All clear: P&L $0.00, no trades, both wallets above the $5 reserve.
 - **[Fund]** equity $26.87 | net P&L $0.00 (0.00%) | costs $0.00 | status active
 - **[Start]** launch snapshot $26.87 at 18:36 UTC
 - **[Pod A]** equity $13.97 | net P&L $0.00 | flat | active
