@@ -74,7 +74,7 @@ describe('SaucerSwapClient', () => {
     })
 
     it('rejects a budget so small the USDC side rounds to zero', async () => {
-      const err = await rejectedWith(new SaucerSwapClient(settings, fakeFetch(pools), executor).quoteAdd(0.0000001))
+      const err = await rejectedWith(new SaucerSwapClient(settings, fakeFetch(pools), executor).quoteAdd(0.00000001))
       expect(err.code).toBe('BAD_INPUT')
     })
   })

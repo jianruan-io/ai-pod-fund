@@ -14,6 +14,7 @@
     "test:integration": "vitest run src/__tests__/integration",
     "test:e2e": "pnpm build && vitest run e2e",
     "inspect": "pnpm build && mcp-inspector -e ROLE=${ROLE:-sherlock} -e MODE=paper node dist/server.js",
+    "check:settlement": "tsx scripts/check-settlement.ts",
     "check:live": "pnpm build && op run --env-file=.env.tpl -- tsx scripts/check-live.ts",
     "worktree": "bash scripts/new-worktree.sh"
   },

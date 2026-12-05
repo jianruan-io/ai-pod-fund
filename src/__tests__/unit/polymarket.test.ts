@@ -197,4 +197,17 @@ describe('PolymarketClient', () => {
       expect(calls[0]).not.toContain('end_date_min')
     })
   })
+
+  describe('listMarkets paging for a window', () => {
+    it('keeps paging past pages that hold only Up and Down markets until it finds Yes and No markets', async () => {
+      const NOW = new Date('2026-12-05T10:00:00.000Z')
+      const soon = new Date(NOW.getTime() + 3_600_000).toISOString()
+      const updown = Array.from({ length: 100 }, (_, i) => ({ ...markets[0], id: `u${i}`, endDate: soon, outcomes: JSON.stringify(['Up', 'Down']) }))
+      const good = [{ ...markets[0], id: 'yn', endDate: soon }]
+      const { fn, calls } = fakeFetch([['offset=0', updown], ['offset=100', updown], ['offset=200', good]])
+      const result = await new PolymarketClient(fn, () => NOW).listMarkets({ limit: 5, endingWithinHours: 6 })
+      expect(result.map((m) => m.market_id)).toEqual(['yn'])
+      expect(calls).toHaveLength(3)
+    })
+  })
 })

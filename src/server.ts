@@ -10,6 +10,7 @@ import { Ledger, replay } from './ledger.js'
 import { assertDepth, feeUsd, quoteOrder } from './paper-broker.js'
 import { PolymarketClient } from './venues/polymarket.js'
 import { PythClient } from './venues/pyth.js'
+import { createHederaSaucerExecutor, SaucerSwapClient } from './venues/saucerswap.js'
 import { checkOrder, drawdownPct } from './risk.js'
 import { canSeePod, ownPod, toolsFor } from './roles.js'
 import { buildPositions, buildScorecard, podEquity, podStatus, type Marks } from './scorecard.js'
@@ -20,12 +21,17 @@ export interface ServerDeps {
   ledger: Ledger
   polymarket: PolymarketClient
   pyth: PythClient
+  saucer: SaucerSwapClient
   mirror: HcsMirror
 }
 
 const podEnum = z.enum(['pod_a', 'pod_b'])
 const SCHEMAS = {
-  polymarket_list_markets: z.object({ query: z.string().min(1).max(100).optional(), limit: z.number().int().min(1).max(20).default(10) }),
+  polymarket_list_markets: z.object({
+    query: z.string().min(1).max(100).optional(),
+    limit: z.number().int().min(1).max(20).default(10),
+    ending_within_hours: z.number().int().min(1).max(168).optional(),
+  }),
   polymarket_get_orderbook: z.object({ token_id: z.string().regex(/^\d{1,100}$/, 'digits only, 1 to 100 characters') }),
   polymarket_place_order: z.object({
     token_id: z.string().regex(/^\d{1,100}$/, 'digits only, 1 to 100 characters'),
@@ -33,6 +39,9 @@ const SCHEMAS = {
     size_usd: z.number().positive(),
     rationale: z.string().max(500).optional(),
   }),
+  saucerswap_get_pool_state: z.object({}),
+  saucerswap_add_liquidity: z.object({ budget_usd: z.number().positive(), rationale: z.string().max(500).optional() }),
+  saucerswap_remove_liquidity: z.object({ lp_tokens: z.number().positive(), rationale: z.string().max(500).optional() }),
   pyth_pay_price_update: z.object({ rationale: z.string().max(500).optional() }),
   fund_get_positions: z.object({ pod: podEnum.optional() }),
   fund_get_scorecard: z.object({ pod: z.enum(['pod_a', 'pod_b', 'fund']).optional() }),
@@ -41,9 +50,12 @@ const SCHEMAS = {
 } satisfies Record<ToolName, z.ZodType>
 
 const DESCRIPTIONS: Record<ToolName, string> = {
-  polymarket_list_markets: 'List active Polymarket Yes/No markets, highest volume first. Optional text filter on the question.',
+  polymarket_list_markets: 'List active Polymarket Yes/No markets, highest volume first. Optional text filter on the question. Set ending_within_hours (1 to 168) to list only markets that end in that window, soonest first.',
   polymarket_get_orderbook: 'Read the live order book for one outcome token: best bid, best ask, mid and the best 10 levels per side.',
   polymarket_place_order: 'Buy or sell shares of one outcome token at the best live price. size_usd is the dollar size. Paper mode fills are simulated.',
+  saucerswap_get_pool_state: 'Read the SaucerSwap USDC/HBAR pool: reserves, LP supply, HBAR price and the value of one LP token in USD.',
+  saucerswap_add_liquidity: 'Add liquidity to the SaucerSwap USDC/HBAR pool with a USD budget: swaps half to USDC, then deposits both sides. Sends real Hedera transactions.',
+  saucerswap_remove_liquidity: 'Remove liquidity from the SaucerSwap USDC/HBAR pool by burning lp_tokens. Sends a real Hedera transaction.',
   pyth_pay_price_update: 'Pay the Pyth update fee in HBAR on Hedera testnet to post the HBAR/USD price. Booked as a cost.',
   fund_get_positions: "Show a pod's cash and open positions.",
   fund_get_scorecard: 'Show net P&L, return, drawdown, win rate, trades, costs and status for a pod or the whole fund.',
@@ -58,7 +70,7 @@ const reply = (payload: Record<string, unknown>) => ({
 const failure = (code: string, message: string) => reply({ ok: false, error: { code, message } })
 
 export function createFundServer(deps: ServerDeps): Server {
-  const { config, ledger, polymarket, pyth, mirror } = deps
+  const { config, ledger, polymarket, pyth, saucer, mirror } = deps
   const mode = config.mode
   const role = config.role
   const allowed = new Set<ToolName>(toolsFor(role))
@@ -85,6 +97,28 @@ export function createFundServer(deps: ServerDeps): Server {
 
   const openTokens = (books: ReturnType<typeof replay>) =>
     (['pod_a', 'pod_b'] as Pod[]).flatMap((p) => books.pods[p].positions.map((x) => x.token_id))
+
+  /** Marks for every open Polymarket position and every liquidity position. */
+  async function allMarks(books: ReturnType<typeof replay>): Promise<Marks> {
+    const marks = await marksFor(openTokens(books))
+    const hasLp = (['pod_a', 'pod_b'] as Pod[]).some((p) => books.pods[p].lp.length > 0)
+    if (hasLp) {
+      const pools = new Set((['pod_a', 'pod_b'] as Pod[]).flatMap((p) => books.pods[p].lp.map((l) => l.pool_id)))
+      let price: number | null = null
+      try {
+        price = (await saucer.getPoolState()).lp_price_usd
+      } catch {
+        price = null
+      }
+      for (const id of pools) marks.set(`lp:${id}`, price)
+    }
+    return marks
+  }
+
+  const hashscan = (txId: string) => {
+    const [account, ts] = txId.split('@')
+    return `https://hashscan.io/testnet/transaction/${account}-${(ts ?? '').replace('.', '-')}`
+  }
 
   async function settleOpenPositions(): Promise<void> {
     const books = replay(ledger.readAll(), config)
@@ -132,7 +166,7 @@ export function createFundServer(deps: ServerDeps): Server {
     const ok = (extra: Record<string, unknown>) => reply({ ok: true, mode, ...extra })
     switch (name) {
       case 'polymarket_list_markets':
-        return ok({ markets: await polymarket.listMarkets({ query: input.query, limit: input.limit }) })
+        return ok({ markets: await polymarket.listMarkets({ query: input.query, limit: input.limit, endingWithinHours: input.ending_within_hours }) })
 
       case 'polymarket_get_orderbook':
         return ok({ ...(await polymarket.getOrderbook(input.token_id)) })
@@ -144,7 +178,7 @@ export function createFundServer(deps: ServerDeps): Server {
         const books = replay(ledger.readAll(), config)
         const b = books.pods[pod]
         const held = b.positions.find((p) => p.token_id === input.token_id)
-        const marks = await marksFor(openTokens(books))
+        const marks = await allMarks(books)
         marks.set(input.token_id, book.mid)
         const equity = podEquity(b, marks)
         const statusBefore = podStatus(b, equity, books.fundHalted, config)
@@ -174,11 +208,75 @@ export function createFundServer(deps: ServerDeps): Server {
         return ok({ order_id: fill.id, status: 'filled', simulated: true, pod, token_id: input.token_id, side: input.side, price: quote.price, shares: quote.shares, cost_usd: quote.costUsd, filled_at: fill.ts })
       }
 
+      case 'saucerswap_get_pool_state':
+        return ok({ ...(await saucer.getPoolState()) })
+
+      case 'saucerswap_add_liquidity': {
+        const pod = ownPod(role) as Pod
+        const books = replay(ledger.readAll(), config)
+        const b = books.pods[pod]
+        const marks = await allMarks(books)
+        const equity = podEquity(b, marks)
+        const statusBefore = podStatus(b, equity, books.fundHalted, config)
+        const risk = checkOrder(
+          {
+            side: 'buy', sizeUsd: input.budget_usd, shares: 0, heldShares: 0, cashUsd: b.cashUsd, allocationUsd: b.allocationUsd,
+            equityUsd: equity, peakEquityUsd: Math.max(b.peakEquityUsd, equity), podHalted: b.halted, fundHalted: books.fundHalted,
+          },
+          config,
+        )
+        if (!risk.ok) return veto(pod, risk.reason, { tool: name, budget_usd: input.budget_usd, rationale: input.rationale })
+        const state = await saucer.getPoolState()
+        const result = await saucer.addLiquidity(input.budget_usd)
+        const costUsd = result.hbar_spent * state.hbar_price_usd
+        const equityAfterFill = equity - costUsd + result.lp_tokens * state.lp_price_usd
+        await record({
+          pod, type: 'fill',
+          data: { kind: 'lp_add', pool_id: state.pool_contract_id, lp_tokens: result.lp_tokens, cost_usd: costUsd, usdc_amount: result.usdc_amount, hbar_amount: result.hbar_amount, tx_ids: result.tx_ids, equity_usd: equityAfterFill, rationale: input.rationale },
+        })
+        const gasUsd = result.fee_hbar * state.hbar_price_usd
+        const finalEquity = equityAfterFill - gasUsd
+        await record({ pod, type: 'cost', data: { kind: 'gas', amount_usd: gasUsd, fee_hbar: result.fee_hbar, tx_ids: result.tx_ids, equity_usd: finalEquity } })
+        await writeStateChange(pod, statusBefore, finalEquity)
+        return ok({ simulated: false, network: 'hedera-testnet', pod, pool_contract_id: state.pool_contract_id, lp_tokens: result.lp_tokens, usdc_amount: result.usdc_amount, hbar_amount: result.hbar_amount, cost_usd: costUsd, fee_hbar: result.fee_hbar, tx_ids: result.tx_ids, hashscan_urls: result.tx_ids.map(hashscan) })
+      }
+
+      case 'saucerswap_remove_liquidity': {
+        const pod = ownPod(role) as Pod
+        const books = replay(ledger.readAll(), config)
+        const b = books.pods[pod]
+        const state = await saucer.getPoolState()
+        const held = b.lp.find((l) => l.pool_id === state.pool_contract_id)
+        const marks = await allMarks(books)
+        const equity = podEquity(b, marks)
+        const statusBefore = podStatus(b, equity, books.fundHalted, config)
+        const risk = checkOrder(
+          {
+            side: 'sell', sizeUsd: 0, shares: input.lp_tokens, heldShares: held?.lpTokens ?? 0, cashUsd: b.cashUsd, allocationUsd: b.allocationUsd,
+            equityUsd: equity, peakEquityUsd: Math.max(b.peakEquityUsd, equity), podHalted: b.halted, fundHalted: books.fundHalted,
+          },
+          config,
+        )
+        if (!risk.ok) return veto(pod, risk.reason, { tool: name, lp_tokens: input.lp_tokens, rationale: input.rationale })
+        const result = await saucer.removeLiquidity(input.lp_tokens)
+        const proceedsUsd = result.usdc_out * state.usdc_price_usd + result.hbar_out * state.hbar_price_usd
+        const equityAfterFill = equity - input.lp_tokens * state.lp_price_usd + proceedsUsd
+        await record({
+          pod, type: 'fill',
+          data: { kind: 'lp_remove', pool_id: state.pool_contract_id, lp_tokens: input.lp_tokens, proceeds_usd: proceedsUsd, usdc_amount: result.usdc_out, hbar_amount: result.hbar_out, tx_ids: result.tx_ids, equity_usd: equityAfterFill, rationale: input.rationale },
+        })
+        const gasUsd = result.fee_hbar * state.hbar_price_usd
+        const finalEquity = equityAfterFill - gasUsd
+        await record({ pod, type: 'cost', data: { kind: 'gas', amount_usd: gasUsd, fee_hbar: result.fee_hbar, tx_ids: result.tx_ids, equity_usd: finalEquity } })
+        await writeStateChange(pod, statusBefore, finalEquity)
+        return ok({ simulated: false, network: 'hedera-testnet', pod, pool_contract_id: state.pool_contract_id, lp_tokens: input.lp_tokens, usdc_out: result.usdc_out, hbar_out: result.hbar_out, proceeds_usd: proceedsUsd, fee_hbar: result.fee_hbar, tx_ids: result.tx_ids, hashscan_urls: result.tx_ids.map(hashscan) })
+      }
+
       case 'pyth_pay_price_update': {
         const pod: Pod = 'pod_b'
         const result = await pyth.payUpdate()
         const books = replay(ledger.readAll(), config)
-        const equityAfter = podEquity(books.pods[pod], await marksFor(openTokens(books))) - result.cost_usd
+        const equityAfter = podEquity(books.pods[pod], await allMarks(books)) - result.cost_usd
         await record({ pod, type: 'cost', data: { kind: 'oracle', amount_usd: result.cost_usd, tx_hash: result.tx_hash, fee_hbar: result.fee_hbar, price_usd: result.price_usd, equity_usd: equityAfter, rationale: input.rationale } })
         return ok({ ...result })
       }
@@ -187,7 +285,7 @@ export function createFundServer(deps: ServerDeps): Server {
         const pods: Pod[] = input.pod ? [input.pod] : role === 'tywin' ? ['pod_a', 'pod_b'] : [ownPod(role) as Pod]
         for (const p of pods) if (!canSeePod(role, p)) return deny(name, `${role} may not see ${p}`)
         const events = ledger.readAll()
-        const marks = await marksFor(openTokens(replay(events, config)))
+        const marks = await allMarks(replay(events, config))
         return ok({ pods: buildPositions({ events, config, marks, pods }) })
       }
 
@@ -195,7 +293,7 @@ export function createFundServer(deps: ServerDeps): Server {
         const scope: Pod | 'fund' = input.pod ?? (role === 'tywin' ? 'fund' : (ownPod(role) as Pod))
         if (!canSeePod(role, scope)) return deny(name, `${role} may not see ${scope}`)
         const events = ledger.readAll()
-        const marks = await marksFor(openTokens(replay(events, config)))
+        const marks = await allMarks(replay(events, config))
         return ok({ ...buildScorecard({ events, config, marks, scope, asOf: new Date().toISOString() }) })
       }
 
@@ -208,7 +306,7 @@ export function createFundServer(deps: ServerDeps): Server {
         const b = books.pods[pod]
         const delta = input.amount_usd - b.allocationUsd
         if (b.cashUsd + delta < -1e-9) return veto(pod, 'cash tied up in positions', { amount_usd: input.amount_usd })
-        const equityAfter = podEquity(b, await marksFor(b.positions.map((p) => p.token_id))) + delta
+        const equityAfter = podEquity(b, await allMarks(books)) + delta
         await record({ pod, type: 'allocation', data: { amount_usd: input.amount_usd, previous_usd: b.allocationUsd, equity_usd: equityAfter } })
         return ok({ pod, allocation_usd: input.amount_usd, cash_usd: b.cashUsd + delta })
       }
@@ -217,7 +315,7 @@ export function createFundServer(deps: ServerDeps): Server {
         const data: Record<string, unknown> = { scope: input.scope, on: input.on, reason: input.reason }
         if (!input.on) {
           const books = replay(ledger.readAll(), config)
-          const marks = await marksFor(openTokens(books))
+          const marks = await allMarks(books)
           data.equity_usd_by_pod = { pod_a: podEquity(books.pods.pod_a, marks), pod_b: podEquity(books.pods.pod_b, marks) }
         }
         await record({ pod: null, type: 'halt', data })
@@ -277,6 +375,12 @@ async function main(): Promise<void> {
     ledger: new Ledger(config.ledgerPath),
     polymarket: new PolymarketClient(),
     pyth: new PythClient(config, { apiKey: config.pythApiKey, accountId: config.hedera?.accountId, privateKey: config.hedera?.privateKey }),
+    saucer: new SaucerSwapClient(
+      config.saucer,
+      fetch,
+      config.hedera ? createHederaSaucerExecutor(config.hedera, config.saucer) : undefined,
+      config.hedera ? [config.hedera.privateKey] : [],
+    ),
     mirror: createHcsMirror(config.hedera),
   })
   await server.connect(new StdioServerTransport())

@@ -4,11 +4,17 @@ import type { MarketSummary, Orderbook } from '../types.js'
 const GAMMA = 'https://gamma-api.polymarket.com'
 const CLOB = 'https://clob.polymarket.com'
 
+const PAGE_SIZE = 100
+const MAX_WINDOW_PAGES = 8
+
 type Fetch = typeof fetch
 type Raw = Record<string, any>
 
 export class PolymarketClient {
-  constructor(private readonly fetchFn: Fetch = fetch) {}
+  constructor(
+    private readonly fetchFn: Fetch = fetch,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
 
   private async get(url: string, notFoundIs404 = false): Promise<unknown> {
     let res: Response
@@ -22,33 +28,52 @@ export class PolymarketClient {
     return res.json()
   }
 
-  async listMarkets(args: { query?: string; limit: number }): Promise<MarketSummary[]> {
-    const raw = (await this.get(
-      `${GAMMA}/markets?active=true&closed=false&order=volumeNum&ascending=false&limit=100`,
-    )) as Raw[]
+  async listMarkets(args: { query?: string; limit: number; endingWithinHours?: number }): Promise<MarketSummary[]> {
+    const hours = args.endingWithinHours
+    let window: { min: number; max: number } | undefined
+    let url = `${GAMMA}/markets?active=true&closed=false&order=volumeNum&ascending=false&limit=100`
+    if (hours !== undefined) {
+      if (!Number.isInteger(hours) || hours < 1 || hours > 168) throw new ToolError('BAD_INPUT', 'ending_within_hours must be a whole number from 1 to 168')
+      const min = this.now().getTime()
+      window = { min, max: min + hours * 3_600_000 }
+      url =
+        `${GAMMA}/markets?active=true&closed=false&order=endDate&ascending=true&limit=100` +
+        `&end_date_min=${encodeURIComponent(new Date(window.min).toISOString())}&end_date_max=${encodeURIComponent(new Date(window.max).toISOString())}`
+    }
     const needle = args.query?.toLowerCase()
     const out: MarketSummary[] = []
-    for (const m of raw) {
-      if (!m.enableOrderBook || !m.acceptingOrders) continue
-      const outcomes = JSON.parse(m.outcomes ?? '[]') as string[]
-      if (outcomes.length !== 2 || outcomes[0] !== 'Yes' || outcomes[1] !== 'No') continue
-      if (needle && !String(m.question).toLowerCase().includes(needle)) continue
-      const tokens = JSON.parse(m.clobTokenIds ?? '[]') as string[]
-      const prices = JSON.parse(m.outcomePrices ?? '[]') as string[]
-      out.push({
-        market_id: String(m.id),
-        condition_id: m.conditionId,
-        question: m.question,
-        end_date: m.endDate ?? null,
-        volume_usd: Number(m.volumeNum ?? 0),
-        liquidity_usd: Number(m.liquidityNum ?? 0),
-        yes_token_id: tokens[0] as string,
-        no_token_id: tokens[1] as string,
-        yes_price: Number(prices[0]),
-        tick_size: Number(m.orderPriceMinTickSize),
-        min_order_shares: Number(m.orderMinSize),
-      })
-      if (out.length >= args.limit) break
+    // Short crypto Up/Down markets crowd the soonest-ending list, so a window may need several pages to reach Yes/No markets.
+    const pages = window ? MAX_WINDOW_PAGES : 1
+    for (let page = 0; page < pages && out.length < args.limit; page++) {
+      const raw = (await this.get(window ? `${url}&offset=${page * PAGE_SIZE}` : url)) as Raw[]
+      if (window) raw.sort((a, b) => Date.parse(String(a.endDate)) - Date.parse(String(b.endDate)))
+      for (const m of raw) {
+        if (!m.enableOrderBook || !m.acceptingOrders) continue
+        if (window) {
+          const end = Date.parse(String(m.endDate))
+          if (!Number.isFinite(end) || end < window.min || end > window.max) continue
+        }
+        const outcomes = JSON.parse(m.outcomes ?? '[]') as string[]
+        if (outcomes.length !== 2 || outcomes[0] !== 'Yes' || outcomes[1] !== 'No') continue
+        if (needle && !String(m.question).toLowerCase().includes(needle)) continue
+        const tokens = JSON.parse(m.clobTokenIds ?? '[]') as string[]
+        const prices = JSON.parse(m.outcomePrices ?? '[]') as string[]
+        out.push({
+          market_id: String(m.id),
+          condition_id: m.conditionId,
+          question: m.question,
+          end_date: m.endDate ?? null,
+          volume_usd: Number(m.volumeNum ?? 0),
+          liquidity_usd: Number(m.liquidityNum ?? 0),
+          yes_token_id: tokens[0] as string,
+          no_token_id: tokens[1] as string,
+          yes_price: Number(prices[0]),
+          tick_size: Number(m.orderPriceMinTickSize),
+          min_order_shares: Number(m.orderMinSize),
+        })
+        if (out.length >= args.limit) break
+      }
+      if (raw.length < PAGE_SIZE) break
     }
     return out
   }

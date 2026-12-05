@@ -22,6 +22,16 @@ export interface Scorecard {
   as_of: string
 }
 
+export interface LiquidityView {
+  pool_id: string
+  lp_tokens: number
+  cost_usd: number
+  lp_price_usd: number
+  value_usd: number
+  unrealized_pnl_usd: number
+  mark_stale?: true
+}
+
 export interface PositionView {
   token_id: string
   market_id: string
@@ -42,8 +52,18 @@ function markOf(marks: Marks, token: string, avg: number): { price: number; stal
   return m === null || m === undefined ? { price: avg, stale: true } : { price: m, stale: false }
 }
 
+function lpValue(marks: Marks, l: { pool_id: string; lpTokens: number; costUsd: number }): { price: number; stale: boolean } {
+  const m = marks.get(`lp:${l.pool_id}`)
+  if (m === null || m === undefined) return { price: l.lpTokens > 0 ? l.costUsd / l.lpTokens : 0, stale: true }
+  return { price: m, stale: false }
+}
+
 export function podEquity(pod: PodBooks, marks: Marks): number {
-  return pod.cashUsd + pod.positions.reduce((sum, p) => sum + p.shares * markOf(marks, p.token_id, p.avgPrice).price, 0)
+  return (
+    pod.cashUsd +
+    pod.positions.reduce((sum, p) => sum + p.shares * markOf(marks, p.token_id, p.avgPrice).price, 0) +
+    pod.lp.reduce((sum, l) => sum + l.lpTokens * lpValue(marks, l).price, 0)
+  )
 }
 
 export function podStatus(pod: PodBooks, equity: number, fundHalted: boolean, config: Pick<Config, 'halveAtPct' | 'haltAtPct'>): Status {
@@ -58,6 +78,13 @@ export function buildPositions(args: { events: LedgerEvent[]; config: Config; ma
   return args.pods.map((pod) => ({
     pod,
     cash_usd: books.pods[pod].cashUsd,
+    liquidity: books.pods[pod].lp.map((l): LiquidityView => {
+      const mark = lpValue(args.marks, l)
+      return {
+        pool_id: l.pool_id, lp_tokens: l.lpTokens, cost_usd: l.costUsd, lp_price_usd: mark.price,
+        value_usd: l.lpTokens * mark.price, unrealized_pnl_usd: l.lpTokens * mark.price - l.costUsd, ...(mark.stale ? { mark_stale: true as const } : {}),
+      }
+    }),
     positions: books.pods[pod].positions.map((p): PositionView => {
       const mark = markOf(args.marks, p.token_id, p.avgPrice)
       return {

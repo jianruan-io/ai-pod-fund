@@ -1,12 +1,11 @@
 import type { Pod, Role, ToolName } from './types.js'
 
-const COMMON: ToolName[] = ['polymarket_list_markets', 'fund_get_positions', 'fund_get_scorecard']
-const TRADER: ToolName[] = [...COMMON, 'polymarket_get_orderbook', 'polymarket_place_order']
+const BOOKS: ToolName[] = ['fund_get_positions', 'fund_get_scorecard']
 
 const TOOLS: Record<Role, ToolName[]> = {
-  tywin: [...COMMON, 'fund_set_allocation', 'fund_set_halt'],
-  sherlock: TRADER,
-  mike: [...TRADER, 'pyth_pay_price_update'],
+  tywin: ['polymarket_list_markets', ...BOOKS, 'fund_set_allocation', 'fund_set_halt'],
+  sherlock: ['polymarket_list_markets', 'polymarket_get_orderbook', 'polymarket_place_order', ...BOOKS],
+  mike: ['saucerswap_get_pool_state', 'saucerswap_add_liquidity', 'saucerswap_remove_liquidity', 'pyth_pay_price_update', ...BOOKS],
 }
 
 const OWN_POD: Record<Role, Pod | null> = { tywin: null, sherlock: 'pod_a', mike: 'pod_b' }

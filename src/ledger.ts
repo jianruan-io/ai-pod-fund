@@ -47,6 +47,12 @@ export interface Position {
   realizedUsd: number
 }
 
+export interface LpPosition {
+  pool_id: string
+  lpTokens: number
+  costUsd: number
+}
+
 export interface ClosedPosition {
   token_id: string
   realizedPnlUsd: number
@@ -57,6 +63,7 @@ export interface PodBooks {
   netDepositsUsd: number
   cashUsd: number
   positions: Position[]
+  lp: LpPosition[]
   closed: ClosedPosition[]
   costsUsd: number
   trades: number
@@ -78,6 +85,7 @@ export function replay(events: LedgerEvent[], config: Config): Books {
     netDepositsUsd: config.podStartUsd[pod],
     cashUsd: config.podStartUsd[pod],
     positions: [],
+    lp: [],
     closed: [],
     costsUsd: 0,
     trades: 0,
@@ -85,6 +93,7 @@ export function replay(events: LedgerEvent[], config: Config): Books {
     maxDrawdownPct: 0,
     halted: false,
   })
+  const lpRealized = new Map<string, number>()
   const books: Books = { pods: { pod_a: fresh('pod_a'), pod_b: fresh('pod_b') }, fundHalted: false }
 
   const snapshot = (pod: PodBooks, equity: unknown) => {
@@ -137,6 +146,31 @@ export function replay(events: LedgerEvent[], config: Config): Books {
               pod.closed.push({ token_id: pos.token_id, realizedPnlUsd: pos.realizedUsd })
               pod.positions.splice(idx, 1)
             }
+          }
+        }
+      } else if (d.kind === 'lp_add') {
+        pod.cashUsd -= d.cost_usd
+        const held = pod.lp.find((l) => l.pool_id === d.pool_id)
+        if (held) {
+          held.lpTokens += d.lp_tokens
+          held.costUsd += d.cost_usd
+        } else {
+          pod.lp.push({ pool_id: d.pool_id, lpTokens: d.lp_tokens, costUsd: d.cost_usd })
+        }
+      } else if (d.kind === 'lp_remove') {
+        pod.cashUsd += d.proceeds_usd
+        const idx = pod.lp.findIndex((l) => l.pool_id === d.pool_id)
+        const held = pod.lp[idx]
+        if (held) {
+          const basis = held.lpTokens > 0 ? held.costUsd * (d.lp_tokens / held.lpTokens) : 0
+          const key = `${e.pod}:${d.pool_id}`
+          lpRealized.set(key, (lpRealized.get(key) ?? 0) + d.proceeds_usd - basis)
+          held.lpTokens -= d.lp_tokens
+          held.costUsd -= basis
+          if (held.lpTokens < DUST) {
+            pod.closed.push({ token_id: `lp:${d.pool_id}`, realizedPnlUsd: lpRealized.get(key) ?? 0 })
+            lpRealized.delete(key)
+            pod.lp.splice(idx, 1)
           }
         }
       } else if (d.kind === 'settlement') {
