@@ -39,6 +39,7 @@ const SCHEMAS = {
     query: z.string().min(1).max(100).optional(),
     limit: z.number().int().min(1).max(20).default(10),
     ending_within_hours: z.number().int().min(1).max(168).optional(),
+    market_type: z.enum(['yes_no', 'up_down']).default('yes_no'),
   }),
   polymarket_get_orderbook: z.object({ token_id: z.string().regex(/^\d{1,100}$/, 'digits only, 1 to 100 characters') }),
   polymarket_place_order: z.object({
@@ -56,10 +57,11 @@ const SCHEMAS = {
   fund_get_scorecard: z.object({ pod: z.enum(['pod_a', 'pod_b', 'fund']).optional() }),
   fund_set_allocation: z.object({ pod: podEnum, amount_usd: z.number().min(0) }),
   fund_set_halt: z.object({ scope: z.enum(['fund', 'pod_a', 'pod_b']), on: z.boolean(), reason: z.string().min(1).max(200) }),
+  fund_book_overhead: z.object({ amount_usd: z.number().positive().max(10000), source: z.string().min(1).max(100), note: z.string().max(300).optional() }),
 } satisfies Record<ToolName, z.ZodType>
 
 const DESCRIPTIONS: Record<ToolName, string> = {
-  polymarket_list_markets: 'List active Polymarket Yes/No markets, highest volume first. Optional text filter on the question. Set ending_within_hours (1 to 168) to list only markets that end in that window, soonest first.',
+  polymarket_list_markets: 'List active Polymarket Yes/No markets, highest volume first. Optional text filter on the question. Set ending_within_hours (1 to 168) to list only markets that end in that window, soonest first. Set market_type to up_down for the short crypto Up or Down markets (5 minutes to 1 hour, settled by a Chainlink price): then yes_token_id is Up and no_token_id is Down, and fee_rate is the taker fee rate.',
   polymarket_get_orderbook: 'Read the live order book for one outcome token: best bid, best ask, mid and the best 10 levels per side.',
   polymarket_place_order: 'Buy or sell shares of one outcome token at the best live price. size_usd is the dollar size. Paper mode fills are simulated. In live mode this spends real money: you must pass confidence (0 to 1, your honest probability the trade wins) and a rationale of at least 40 characters, and the market must resolve before the fund deadline.',
   saucerswap_get_pool_state: 'Read the SaucerSwap USDC/HBAR pool: reserves, LP supply, HBAR price and the value of one LP token in USD.',
@@ -70,6 +72,7 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   fund_get_scorecard: 'Show net P&L, return, drawdown, win rate, trades, costs and status for a pod or the whole fund.',
   fund_set_allocation: 'Set how much of the fund bankroll a pod may use (CIO only).',
   fund_set_halt: 'Stop one pod or the whole fund from buying, or clear a halt (CIO only).',
+  fund_book_overhead: 'Book shared overhead such as inference and agent hosting as one cost entry on the fund ledger (CIO only). The amount is self-reported by the operator, is labelled so, and is kept out of net trading P&L. Do this once, at the end, with the figure the operator gives you. Never invent the amount.',
 }
 
 const reply = (payload: Record<string, unknown>) => ({
@@ -224,15 +227,20 @@ export function createFundServer(deps: ServerDeps): Server {
           const hours = Math.floor((latestEnd - now) / 3_600_000)
           const liveInfo = { fund_deadline: config.live.deadlineIso, latest_market_end: new Date(latestEnd).toISOString(), now: new Date(now).toISOString() }
           if (hours < 1) return ok({ markets: [], ...liveInfo, note: 'too close to the deadline: no market can settle in time' })
-          const within = Math.min(input.ending_within_hours ?? 168, hours, 168)
+          const upDown = input.market_type === 'up_down'
+          const within = Math.min(input.ending_within_hours ?? (upDown ? 1 : 168), hours, 168)
           // Drop what is already decided (price near 0 or 1), thin books, and markets ending within the hour; keep the soonest of the rest.
-          const all = await polymarket.listMarkets({ query: input.query, limit: 100, endingWithinHours: within })
+          const all = await polymarket.listMarkets({ query: input.query, limit: 100, endingWithinHours: within, kind: input.market_type })
           const markets = all
-            .filter((m) => m.yes_price >= 0.03 && m.yes_price <= 0.97 && m.liquidity_usd >= 5000 && Date.parse(m.end_date ?? '') > now + 3_600_000)
+            .filter((m) =>
+              upDown
+                ? m.liquidity_usd >= 2000 && Date.parse(m.end_date ?? '') > now + 180_000
+                : m.yes_price >= 0.03 && m.yes_price <= 0.97 && m.liquidity_usd >= 5000 && Date.parse(m.end_date ?? '') > now + 3_600_000,
+            )
             .slice(0, input.limit)
           return ok({ ...liveInfo, markets })
         }
-        return ok({ markets: await polymarket.listMarkets({ query: input.query, limit: input.limit, endingWithinHours: input.ending_within_hours }) })
+        return ok({ markets: await polymarket.listMarkets({ query: input.query, limit: input.limit, endingWithinHours: input.ending_within_hours, kind: input.market_type }) })
       }
 
       case 'polymarket_get_orderbook':
@@ -285,6 +293,12 @@ export function createFundServer(deps: ServerDeps): Server {
           const fee = feeUsd(quote.costUsd, config.feeBps)
           finalEquity = equityAfter - fee
           await record({ pod, type: 'cost', data: { kind: 'fee', amount_usd: fee, equity_usd: finalEquity } })
+        }
+        if (mode === 'live' && liveFill && market.fee_rate && market.fee_rate > 0) {
+          // Polymarket charges takers shares x rate x price x (1 - price). Estimated from the market's published schedule.
+          const fee = round(quote.shares * market.fee_rate * quote.price * (1 - quote.price))
+          finalEquity -= fee
+          await record({ pod, type: 'cost', data: { kind: 'taker_fee', amount_usd: fee, rate: market.fee_rate, shares: quote.shares, price: quote.price, estimated: true, equity_usd: finalEquity } })
         }
         await writeStateChange(pod, statusBefore, finalEquity)
         return ok({ order_id: liveFill?.orderId ?? fill.id, status: 'filled', simulated: mode !== 'live', ...(liveFill ? { polygonscan_urls: liveFill.txHashes.map((h) => `https://polygonscan.com/tx/${h}`) } : {}), pod, token_id: input.token_id, side: input.side, price: quote.price, shares: quote.shares, cost_usd: quote.costUsd, filled_at: fill.ts })
@@ -403,6 +417,11 @@ export function createFundServer(deps: ServerDeps): Server {
         const equityAfter = podEquity(b, await allMarks(books)) + delta
         await record({ pod, type: 'allocation', data: { amount_usd: input.amount_usd, previous_usd: b.allocationUsd, equity_usd: equityAfter } })
         return ok({ pod, allocation_usd: input.amount_usd, cash_usd: b.cashUsd + delta })
+      }
+
+      case 'fund_book_overhead': {
+        await record({ pod: null, type: 'cost', data: { kind: 'overhead', amount_usd: input.amount_usd, source: input.source, self_reported: true, ...(input.note ? { note: input.note } : {}) } })
+        return ok({ booked_usd: input.amount_usd, source: input.source, self_reported: true })
       }
 
       case 'fund_set_halt': {

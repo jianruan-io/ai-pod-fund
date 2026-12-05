@@ -28,7 +28,8 @@ export class PolymarketClient {
     return res.json()
   }
 
-  async listMarkets(args: { query?: string; limit: number; endingWithinHours?: number }): Promise<MarketSummary[]> {
+  async listMarkets(args: { query?: string; limit: number; endingWithinHours?: number; kind?: 'yes_no' | 'up_down' }): Promise<MarketSummary[]> {
+    const wantUpDown = args.kind === 'up_down'
     const hours = args.endingWithinHours
     let window: { min: number; max: number } | undefined
     let url = `${GAMMA}/markets?active=true&closed=false&order=volumeNum&ascending=false&limit=100`
@@ -42,7 +43,7 @@ export class PolymarketClient {
     }
     const needle = args.query?.toLowerCase()
     const out: MarketSummary[] = []
-    // Short crypto Up/Down markets crowd the soonest-ending list, so a window may need several pages to reach Yes/No markets.
+    // Short crypto Up/Down markets crowd the soonest-ending list, so a window may need several pages to reach Yes/No markets (or the reverse).
     const pages = window ? MAX_WINDOW_PAGES : 1
     for (let page = 0; page < pages && out.length < args.limit; page++) {
       const raw = (await this.get(window ? `${url}&offset=${page * PAGE_SIZE}` : url)) as Raw[]
@@ -54,7 +55,9 @@ export class PolymarketClient {
           if (!Number.isFinite(end) || end < window.min || end > window.max) continue
         }
         const outcomes = JSON.parse(m.outcomes ?? '[]') as string[]
-        if (outcomes.length !== 2 || outcomes[0] !== 'Yes' || outcomes[1] !== 'No') continue
+        const isYesNo = outcomes[0] === 'Yes' && outcomes[1] === 'No'
+        const isUpDown = outcomes[0] === 'Up' && outcomes[1] === 'Down'
+        if (outcomes.length !== 2 || (wantUpDown ? !isUpDown : !isYesNo)) continue
         if (needle && !String(m.question).toLowerCase().includes(needle)) continue
         const tokens = JSON.parse(m.clobTokenIds ?? '[]') as string[]
         const prices = JSON.parse(m.outcomePrices ?? '[]') as string[]
@@ -70,6 +73,7 @@ export class PolymarketClient {
           yes_price: Number(prices[0]),
           tick_size: Number(m.orderPriceMinTickSize),
           min_order_shares: Number(m.orderMinSize),
+          ...(isUpDown ? { kind: 'up_down' as const, outcome_labels: ['Up', 'Down'] as [string, string], fee_rate: Number(m.feeSchedule?.rate ?? 0) } : {}),
         })
         if (out.length >= args.limit) break
       }
@@ -98,12 +102,13 @@ export class PolymarketClient {
     }
   }
 
-  async getMarketByToken(tokenId: string): Promise<{ market_id: string; question: string; outcome: 'Yes' | 'No' }> {
+  async getMarketByToken(tokenId: string): Promise<{ market_id: string; question: string; outcome: 'Yes' | 'No'; fee_rate?: number }> {
     const raw = (await this.get(`${GAMMA}/markets?clob_token_ids=${tokenId}`)) as Raw[]
     const m = raw[0]
     if (!m) throw new ToolError('NOT_FOUND', 'no polymarket market has this token')
     const tokens = JSON.parse(m.clobTokenIds ?? '[]') as string[]
-    return { market_id: String(m.id), question: m.question, outcome: tokens.indexOf(tokenId) === 1 ? 'No' : 'Yes' }
+    const feeRate = Number(m.feeSchedule?.rate)
+    return { market_id: String(m.id), question: m.question, outcome: tokens.indexOf(tokenId) === 1 ? 'No' : 'Yes', ...(Number.isFinite(feeRate) ? { fee_rate: feeRate } : {}) }
   }
 
   /** When the market for this token ends, as the venue publishes it; null when it gives none. */

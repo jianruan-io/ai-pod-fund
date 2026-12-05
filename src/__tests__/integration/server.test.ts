@@ -202,6 +202,24 @@ describe('fund server', () => {
     })
   })
 
+  describe('fund_book_overhead', () => {
+    it('lets the CIO book self-reported overhead as a fund-level cost that stays out of trading P&L', async () => {
+      const tywin = await start('tywin')
+      const res = await call(tywin, 'fund_book_overhead', { amount_usd: 1.25, source: 'Buzz usage' })
+      expect(res).toMatchObject({ ok: true, booked_usd: 1.25, self_reported: true })
+      const cost = events().find((e) => e.type === 'cost')!
+      expect(cost.pod).toBeNull()
+      expect(cost.data).toMatchObject({ kind: 'overhead', amount_usd: 1.25, source: 'Buzz usage', self_reported: true })
+      const card = await call(tywin, 'fund_get_scorecard', { pod: 'fund' })
+      expect(card).toMatchObject({ overhead_usd: 1.25, costs_usd: 0, net_pnl_usd: 0 })
+    })
+
+    it('denies the portfolio managers', async () => {
+      const sherlock = await start('sherlock')
+      expect(await call(sherlock, 'fund_book_overhead', { amount_usd: 1, source: 'x' })).toMatchObject({ ok: false, error: { code: 'ROLE_DENIED' } })
+    })
+  })
+
   describe('fund_set_halt', () => {
     it('blocks buys in the halted pod but still lets it sell', async () => {
       const mike = await start('sherlock')
@@ -259,7 +277,7 @@ describe('fund server', () => {
     it('passes ending_within_hours through to the market list', async () => {
       const client = await start('sherlock')
       await call(client, 'polymarket_list_markets', { ending_within_hours: 12, limit: 5 })
-      expect(polymarket.listMarkets).toHaveBeenCalledWith({ query: undefined, limit: 5, endingWithinHours: 12 })
+      expect(polymarket.listMarkets).toHaveBeenCalledWith({ query: undefined, limit: 5, endingWithinHours: 12, kind: 'yes_no' })
     })
 
     it('answers BAD_INPUT for an out-of-range window', async () => {

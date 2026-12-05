@@ -1,4 +1,4 @@
-import { createSecureClient, OrderSide } from '@polymarket/client'
+import { createSecureClient, forkEnvironmentConfig, OrderSide, relayerApiKey } from '@polymarket/client'
 import { privateKey } from '@polymarket/client/viem'
 import { ToolError } from '../errors.js'
 
@@ -29,7 +29,7 @@ export function createPolymarketLive(settings: PolymarketLiveSettings): Polymark
   const wallet = settings.walletAddress.trim()
   if (!/^0x[0-9a-fA-F]{40}$/.test(wallet)) throw new ToolError('UPSTREAM_ERROR', 'polymarket: the wallet address is not a 0x address')
   let clientPromise: ReturnType<typeof createSecureClient> | undefined
-  const client = () => (clientPromise ??= createSecureClient({ wallet: wallet as `0x${string}`, signer: privateKey(hexKey(settings.privateKey)) }))
+  const client = () => (clientPromise ??= createSecureClient({ wallet: wallet as `0x${string}`, signer: privateKey(hexKey(settings.privateKey)), ...(process.env.RELAYER_API_KEY && process.env.RELAYER_API_KEY_ADDRESS ? { apiKey: relayerApiKey({ key: process.env.RELAYER_API_KEY.trim(), address: process.env.RELAYER_API_KEY_ADDRESS.trim() }) } : {}), environment: forkEnvironmentConfig({ name: 'production-rpc', rpc: process.env.POLYGON_RPC_URL ?? 'https://polygon-bor-rpc.publicnode.com' }) }))
 
   const settle = async (c: Awaited<ReturnType<typeof createSecureClient>>, response: { ok: boolean; message?: string; orderId?: string }): Promise<LiveFill> => {
     if (!response.ok || !response.orderId) throw new ToolError('UPSTREAM_ERROR', `polymarket rejected the order: ${response.message ?? 'no reason given'}`)

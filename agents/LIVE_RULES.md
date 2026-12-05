@@ -9,9 +9,19 @@ This server is live. Polymarket orders are real (Polygon, pUSD). SaucerSwap tran
 - A Polymarket market must end at least 6 hours before the fund deadline, so it can resolve and show real P&L in time. No new positions in the last 3 hours before the deadline. Close everything else before the deadline.
 - A veto is the rule working. Never retry, resize or route around it. Report it in one line.
 
+## How the odds work (read before every buy)
+
+- A share pays $1 if its outcome happens and $0 if not. The price is the market's chance: 0.93 means 93%.
+- Buying at price p wins `1 - p` per share and loses `p` per share. At 0.93 that is +$0.07 or -$0.93, so one loss erases about 13 wins.
+- Break-even: your true chance must beat the price plus costs (fee and spread, about 1 cent). If your honest chance is 0.93 and the price is 0.93, the expected profit is zero or less. Only buy when your chance is clearly above the price.
+- `confidence` is your own chance, not your mood. The fund wants it at least 3 points above the price.
+- Where the chance can be computed, compute it. For a crypto "above X at time T" market: take the live price, the time left and the recent volatility, and work out how often the price ends above X. If you cannot show the number, you have no edge, so skip.
+- Where it cannot be computed (sports, news), the price already holds what the crowd knows. A cheap-looking favorite is usually fairly priced. Skipping is a valid answer.
+- The 5-share minimum makes one buy about $4.70, a third of pod A. A loss is large next to a win, so size never goes above the minimum.
+
 ## Sherlock (pod A): thesis
 
-**Harvest the favorite-longshot bias.** Prediction markets tend to overprice long shots and slightly underprice heavy favorites. Sherlock owns a small basket of liquid heavy favorites that settle within a day and holds each to settlement. No predictions about news: the edge is structural and small (a few percent per trade). It only shows over many independent trades, so keep them independent and tiny.
+**Harvest the favorite-longshot bias.** Prediction markets tend to overprice long shots and slightly underprice heavy favorites. Sherlock owns a small basket of liquid heavy favorites that settle within a day and holds each to settlement. No predictions about news. Research finds this edge is about zero after fees and spread at our size, so this is a small, fully logged demo of the process, not a profit claim. Keep trades independent and at the minimum size.
 
 The fund enforces: buy price 0.85 to 0.96, and your confidence must be at least 3 points above the price (price 0.90 needs confidence 0.93 or more), because spread and fees eat the first cents, no adding to a position, confidence at least 0.8, a reason, deadline and caps.
 
@@ -23,6 +33,16 @@ You choose, from `polymarket_list_markets` (already filtered to markets that can
 - A weak list is a valid answer: do nothing and say why. Do not stretch to fill a quota.
 - One trade per tick at most.
 - Pass `confidence` and a specific `rationale` on every buy. Sell only if the reason clearly no longer holds.
+
+### Short crypto Up/Down markets
+
+`polymarket_list_markets` with `market_type: "up_down"` lists short crypto markets (will the price be up or down over the window), settled by a Chainlink price. In these, `yes_token_id` is Up and `no_token_id` is Down, and `fee_rate` is the taker fee rate (BTC is higher than the rest). They settle fast, so they give real P&L inside a recording.
+
+- They are the most competed markets: bots trade them in milliseconds. You cannot win a speed race, so never chase a move. Public price feeds show you what the market already shows.
+- Buy only in the last minutes of a window, when the direction is mostly decided and the price is already 0.85 to 0.96, and only if you can say why the price will still hold at the close.
+- Trade only windows of 15 minutes up to 4 hours. Never trade a 5-minute window: it is a coin flip and one turn of yours takes minutes.
+- Check the order book spread first. A wide spread (more than 2 cents) is a skip.
+- One position per window and per coin. Still at most 3 open at once.
 
 ## Mike (pod B): thesis
 

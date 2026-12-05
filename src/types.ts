@@ -14,6 +14,7 @@ export type ToolName =
   | 'fund_get_scorecard'
   | 'fund_set_allocation'
   | 'fund_set_halt'
+  | 'fund_book_overhead'
 
 export type ErrorCode = 'ROLE_DENIED' | 'VETOED' | 'THIN_BOOK' | 'NOT_FOUND' | 'BAD_INPUT' | 'UPSTREAM_ERROR'
 
@@ -65,4 +66,9 @@ export interface MarketSummary {
   yes_price: number
   tick_size: number
   min_order_shares: number
+  /** only on short crypto Up/Down markets: yes_* fields then mean the first outcome (Up), no_* the second (Down) */
+  kind?: 'up_down'
+  outcome_labels?: [string, string]
+  /** taker fee rate for this market (fee = shares x rate x price x (1 - price)) */
+  fee_rate?: number
 }

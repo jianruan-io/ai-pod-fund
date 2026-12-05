@@ -55,7 +55,7 @@ describe('fund MCP end to end', () => {
   })
 
   it('lists exactly the tools of each role', async () => {
-    const expected: Record<string, number> = { tywin: 5, sherlock: 5, mike: 6 }
+    const expected: Record<string, number> = { tywin: 6, sherlock: 5, mike: 6 }
     for (const role of Object.keys(expected)) {
       const client = await start(role)
       expect((await client.listTools()).tools).toHaveLength(expected[role]!)
@@ -134,7 +134,8 @@ describe('fund MCP end to end', () => {
   })
 
   it('leaves one ledger line per step', () => {
-    const types = new Ledger(ledgerPath).readAll().map((e) => e.type)
+    // marks are posted on reads whenever prices moved, so their count is not stable; they are not steps
+    const types = new Ledger(ledgerPath).readAll().map((e) => e.type).filter((t) => t !== 'mark')
     expect(types).toEqual(['fill', 'fill', 'fill', 'halt', 'veto', 'fill', 'deny'])
   })
 })
