@@ -15,7 +15,7 @@ describe('hcs mirror', () => {
   describe('close', () => {
     it('closes the client after a send so a one-off script can exit', async () => {
       const mirror = createHcsMirror(hedera, () => client)
-      await mirror.mirror(buildEvent({ type: 'deny' }))
+      await mirror.post(buildEvent({ type: 'deny' }))
       mirror.close()
       expect(client.close).toHaveBeenCalledTimes(1)
     })
@@ -27,30 +27,45 @@ describe('hcs mirror', () => {
     })
   })
 
-  describe('mirror', () => {
-    it('sends each ledger event as one message to the topic', async () => {
+  describe('post', () => {
+    it('sends each ledger event as one message to the topic and waits for the receipt', async () => {
       const mirror = createHcsMirror(hedera, () => client)
-      await mirror.mirror(buildEvent({ type: 'deny' }))
-      await mirror.mirror(buildEvent({ type: 'veto' }))
+      await mirror.post(buildEvent({ type: 'deny' }))
+      await mirror.post(buildEvent({ type: 'veto' }))
       expect(client.submit).toHaveBeenCalledTimes(2)
       expect(client.submit).toHaveBeenCalledWith('0.0.5678', expect.stringContaining('"type":"deny"'))
     })
 
-    it('sends nothing and does not fail when settings are absent', async () => {
+    it('sends nothing, reports not configured and does not fail when settings are absent', async () => {
       const mirror = createHcsMirror(undefined, () => client)
-      await expect(mirror.mirror(buildEvent({ type: 'deny' }))).resolves.toBeUndefined()
+      expect(mirror.configured).toBe(false)
+      await expect(mirror.post(buildEvent({ type: 'deny' }))).resolves.toBeUndefined()
       expect(client.submit).not.toHaveBeenCalled()
     })
 
-    it('does not fail the caller when the network send fails', async () => {
+    it('fails the caller with UPSTREAM_ERROR when the network send fails, so nothing runs without a receipt', async () => {
       client.submit.mockRejectedValue(new Error('network down'))
       const mirror = createHcsMirror(hedera, () => client)
-      await expect(mirror.mirror(buildEvent({ type: 'deny' }))).resolves.toBeUndefined()
+      expect(mirror.configured).toBe(true)
+      await expect(mirror.post(buildEvent({ type: 'deny' }))).rejects.toMatchObject({ code: 'UPSTREAM_ERROR' })
+    })
+
+    it('sends a message under 1000 bytes even when rationale and question are long', async () => {
+      const mirror = createHcsMirror(hedera, () => client)
+      await mirror.post(buildEvent({ type: 'fill', data: { rationale: 'x'.repeat(3000), question: 'q'.repeat(500) } }))
+      expect(Buffer.byteLength(String(client.submit.mock.calls[0]![1]))).toBeLessThanOrEqual(1000)
+    })
+
+    it('does not put the private key in the error when a send fails', async () => {
+      client.submit.mockRejectedValue(new Error(`bad key ${hedera.privateKey}`))
+      const mirror = createHcsMirror(hedera, () => client)
+      const err = await mirror.post(buildEvent({ type: 'deny' })).catch((e) => e)
+      expect(String(err.message)).not.toContain(hedera.privateKey)
     })
 
     it('never puts the private key in a message', async () => {
       const mirror = createHcsMirror(hedera, () => client)
-      await mirror.mirror(buildEvent({ type: 'deny' }))
+      await mirror.post(buildEvent({ type: 'deny' }))
       const sent = client.submit.mock.calls.map((c) => String(c[1])).join('')
       expect(sent).not.toContain(hedera.privateKey)
     })

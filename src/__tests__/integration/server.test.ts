@@ -6,12 +6,15 @@ import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createFundServer } from '../../server.js'
+import { ToolError } from '../../errors.js'
 import { Ledger } from '../../ledger.js'
+import { createHash } from 'node:crypto'
+import { encodeEvent } from '../../core/chain.js'
 import { toolsFor } from '../../roles.js'
 import type { PolymarketClient } from '../../venues/polymarket.js'
 import type { PythClient } from '../../venues/pyth.js'
 import type { SaucerSwapClient } from '../../venues/saucerswap.js'
-import type { Role } from '../../types.js'
+import type { LedgerEvent, Role } from '../../types.js'
 import { buildBook, buildConfig } from '../__fixtures__/builders.js'
 
 interface Result { ok: boolean; [k: string]: any }
@@ -23,13 +26,23 @@ describe('fund server', () => {
   let pyth: DeepMocked<PythClient>
   let saucer: DeepMocked<SaucerSwapClient>
   let mirrored: string[]
+  let posted: LedgerEvent[]
+  let failPost: boolean
   const clients: Client[] = []
 
   async function start(role: Role): Promise<Client> {
     const config = buildConfig({ role, ledgerPath: join(dir, 'paper.jsonl') })
     const server = createFundServer({
       config, ledger: new Ledger(config.ledgerPath), polymarket, pyth, saucer,
-      mirror: { mirror: async (e) => { mirrored.push(e.type) }, close: () => {} },
+      mirror: {
+        configured: true,
+        post: async (e) => {
+          if (failPost) throw new ToolError('UPSTREAM_ERROR', 'topic down')
+          mirrored.push(e.type)
+          posted.push(e)
+        },
+        close: () => {},
+      },
     })
     const [a, b] = InMemoryTransport.createLinkedPair()
     const client = new Client({ name: 'test', version: '1' })
@@ -46,6 +59,8 @@ describe('fund server', () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'server-'))
     mirrored = []
+    posted = []
+    failPost = false
     polymarket = createMock<PolymarketClient>()
     pyth = createMock<PythClient>()
     saucer = createMock<SaucerSwapClient>()
@@ -128,7 +143,7 @@ describe('fund server', () => {
 
     it('charges the fee as a separate cost event when FEE_BPS is set', async () => {
       const config = buildConfig({ role: 'sherlock', feeBps: 100, ledgerPath: join(dir, 'paper.jsonl') })
-      const server = createFundServer({ config, ledger: new Ledger(config.ledgerPath), polymarket, pyth, saucer, mirror: { mirror: async () => {}, close: () => {} } })
+      const server = createFundServer({ config, ledger: new Ledger(config.ledgerPath), polymarket, pyth, saucer, mirror: { configured: false, post: async () => {}, close: () => {} } })
       const [a, b] = InMemoryTransport.createLinkedPair()
       const client = new Client({ name: 't', version: '1' })
       await Promise.all([server.connect(a), client.connect(b)])
@@ -209,7 +224,7 @@ describe('fund server', () => {
       const res = await call(client, 'fund_get_positions', {})
       expect(res.pods[0].positions).toEqual([])
       expect(res.pods[0].cash_usd).toBeCloseTo(1075, 6)
-      expect(events().map((e) => e.type)).toEqual(['fill', 'fill'])
+      expect(events().filter((e) => e.type === 'fill')).toHaveLength(2)
       expect((events()[1]!.data as { kind: string }).kind).toBe('settlement')
     })
   })
@@ -220,7 +235,7 @@ describe('fund server', () => {
       const client = await start('mike')
       const res = await call(client, 'pyth_pay_price_update', {})
       expect(res).toMatchObject({ ok: true, mode: 'paper', tx_hash: '0xabc' })
-      expect(events()[0]).toMatchObject({ type: 'cost', pod: 'pod_b', data: expect.objectContaining({ kind: 'oracle', tx_hash: '0xabc' }) })
+      expect(events().find((e) => e.type === 'cost')).toMatchObject({ pod: 'pod_b', data: expect.objectContaining({ kind: 'oracle', tx_hash: '0xabc' }) })
       const score = await call(client, 'fund_get_scorecard', {})
       expect(score.costs_usd).toBeCloseTo(0.00004584133, 12)
     })
@@ -231,7 +246,7 @@ describe('fund server', () => {
       const client = await start('mike')
       const res = await call(client, 'pyth_pay_price_update', {})
       expect(res).toMatchObject({ ok: false, error: { code: 'UPSTREAM_ERROR' } })
-      expect(events()).toEqual([])
+      expect(events().filter((e) => e.type === 'cost')).toEqual([])
     })
 
     it('denies sherlock', async () => {
@@ -264,10 +279,10 @@ describe('fund server', () => {
       const client = await start('mike')
       const res = await call(client, 'saucerswap_add_liquidity', { budget_usd: 50, rationale: 'test' })
       expect(res).toMatchObject({ ok: true, pod: 'pod_b', lp_tokens: 100, tx_ids: ['0.0.1@1.1', '0.0.1@2.2'] })
-      expect(events().map((e) => e.type)).toEqual(['fill', 'cost'])
-      expect(events()[0]!.data).toMatchObject({ kind: 'lp_add', pool_id: '0.0.2661044', lp_tokens: 100 })
-      expect((events()[0]!.data as { cost_usd: number }).cost_usd).toBeCloseTo(1136.36 * 0.044, 6)
-      expect((events()[1]!.data as { amount_usd: number }).amount_usd).toBeCloseTo(0.5 * 0.044, 6)
+      const [fill, cost] = events().filter((e) => e.type === 'fill' || e.type === 'cost')
+      expect(fill!.data).toMatchObject({ kind: 'lp_add', pool_id: '0.0.2661044', lp_tokens: 100 })
+      expect((fill!.data as { cost_usd: number }).cost_usd).toBeCloseTo(1136.36 * 0.044, 6)
+      expect((cost!.data as { amount_usd: number }).amount_usd).toBeCloseTo(0.5 * 0.044, 6)
       const score = await call(client, 'fund_get_scorecard', {})
       expect(score.equity_usd).toBeCloseTo(1000 - 0.022, 3)
       expect(score.costs_usd).toBeCloseTo(0.022, 6)
@@ -308,6 +323,73 @@ describe('fund server', () => {
       expect(await call(sherlock, 'saucerswap_get_pool_state', {})).toMatchObject({ ok: false, error: { code: 'ROLE_DENIED' } })
       expect(await call(mike, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 10 })).toMatchObject({ ok: false, error: { code: 'ROLE_DENIED' } })
       expect(events().map((e) => e.type)).toEqual(['deny', 'deny'])
+    })
+  })
+
+  describe('on-chain truth', () => {
+    it('refuses a Polymarket buy and writes nothing to the cache when the topic post fails', async () => {
+      const client = await start('sherlock')
+      failPost = true
+      const res = await call(client, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 50 })
+      expect(res).toMatchObject({ ok: false, error: { code: 'UPSTREAM_ERROR' } })
+      expect(events()).toEqual([])
+    })
+
+    it('sends no SaucerSwap transaction when the topic post fails', async () => {
+      const client = await start('mike')
+      failPost = true
+      const res = await call(client, 'saucerswap_add_liquidity', { budget_usd: 50 })
+      expect(res).toMatchObject({ ok: false, error: { code: 'UPSTREAM_ERROR' } })
+      expect(saucer.addLiquidity).not.toHaveBeenCalled()
+      expect(events()).toEqual([])
+    })
+
+    it('records the intent before sending a SaucerSwap transaction', async () => {
+      const client = await start('mike')
+      await call(client, 'saucerswap_add_liquidity', { budget_usd: 50 })
+      expect(events().map((e) => e.type).slice(0, 2)).toEqual(['state_change', 'fill'])
+      expect(events()[0]?.data).toMatchObject({ kind: 'intent', tool: 'saucerswap_add_liquidity' })
+    })
+
+    it('posts exactly the event it caches, with a counter and the hash of the previous message', async () => {
+      const client = await start('sherlock')
+      await call(client, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 20 })
+      await call(client, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 20 })
+      expect(posted).toHaveLength(2)
+      expect(events()).toEqual(posted)
+      expect(posted.map((e) => [e.seq, e.prev])).toEqual([
+        [1, ''],
+        [2, createHash('sha256').update(encodeEvent(posted[0]!)).digest('hex')],
+      ])
+    })
+
+    it('posts one mark when equity changes and none when nothing changed', async () => {
+      const client = await start('tywin')
+      const marks = () => events().filter((e) => e.type === 'mark')
+      await call(client, 'fund_get_scorecard', {})
+      expect(marks()).toHaveLength(1)
+      await call(client, 'fund_get_scorecard', {})
+      expect(marks()).toHaveLength(1)
+      const sherlock = await start('sherlock')
+      await call(sherlock, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 50 })
+      await call(client, 'fund_get_scorecard', {})
+      expect(marks()).toHaveLength(2)
+    })
+
+    it('puts the prices and equities used into the mark', async () => {
+      const sherlock = await start('sherlock')
+      await call(sherlock, 'polymarket_place_order', { token_id: '111', side: 'buy', size_usd: 50 })
+      const tywin = await start('tywin')
+      await call(tywin, 'fund_get_scorecard', {})
+      const mark = events().find((e) => e.type === 'mark')!
+      expect(mark.data).toMatchObject({ marks: { '111': 0.39 }, equity_usd: { pod_a: expect.any(Number), pod_b: 1000 } })
+    })
+
+    it('still answers a scorecard read when the mark cannot be posted', async () => {
+      const client = await start('tywin')
+      failPost = true
+      const res = await call(client, 'fund_get_scorecard', {})
+      expect(res.ok).toBe(true)
     })
   })
 })

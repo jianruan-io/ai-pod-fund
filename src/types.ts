@@ -17,7 +17,7 @@ export type ToolName =
 
 export type ErrorCode = 'ROLE_DENIED' | 'VETOED' | 'THIN_BOOK' | 'NOT_FOUND' | 'BAD_INPUT' | 'UPSTREAM_ERROR'
 
-export const EVENT_TYPES = ['deny', 'veto', 'fill', 'cost', 'allocation', 'halt', 'state_change'] as const
+export const EVENT_TYPES = ['deny', 'veto', 'fill', 'cost', 'allocation', 'halt', 'state_change', 'mark'] as const
 export type EventType = (typeof EVENT_TYPES)[number]
 
 export interface NewEvent {
@@ -31,6 +31,10 @@ export interface NewEvent {
 export interface LedgerEvent extends NewEvent {
   id: string
   ts: string
+  /** per-role counter, starting at 1; absent on older events */
+  seq?: number
+  /** sha256 of the role's previous posted message, empty for the first */
+  prev?: string
 }
 
 export interface BookLevel {
