@@ -15,7 +15,7 @@ const TOPIC_MESSAGE_FEE_USD = 0.0001
 const params = new URLSearchParams(window.location.search)
 type Env = 'test' | 'live'
 /** Hedera mainnet topic of the live fund; set it once `pnpm setup:hedera:live` has created it. */
-const LIVE_TOPIC: string | null = '0.0.10978354'
+const LIVE_TOPIC: string | null = '0.0.10978449'
 const LIVE_START_USD = { pod_a: LIVE_START.pod_a, pod_b: LIVE_START.pod_b }
 
 const ENVS: Record<Env, { network: Network; topic: string | null }> = {

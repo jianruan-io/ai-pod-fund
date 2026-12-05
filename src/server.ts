@@ -111,6 +111,13 @@ export function createFundServer(deps: ServerDeps): Server {
   /** Before a real transaction: put the intent on the chain first, so a down topic means no transaction. */
   const intent = (pod: Pod, tool: string, data: Record<string, unknown>) => record({ pod, type: 'state_change', data: { kind: 'intent', tool, ...data } })
 
+  /** The events the books are built from: in live mode, only those after the launch snapshot. The chain itself keeps everything. */
+  const bookEvents = () => {
+    const all = ledger.readAll()
+    const since = config.live?.startAtIso
+    return since ? all.filter((e) => e.ts >= since) : all
+  }
+
   let lastPool: Record<string, number> | undefined
   const round = (n: number) => Number(n.toFixed(8))
 
@@ -171,7 +178,7 @@ export function createFundServer(deps: ServerDeps): Server {
   }
 
   async function settleOpenPositions(): Promise<void> {
-    const books = replay(ledger.readAll(), config)
+    const books = replay(bookEvents(), config)
     const cache = new Map<string, Awaited<ReturnType<PolymarketClient['getSettlement']>>>()
     for (const pod of ['pod_a', 'pod_b'] as Pod[]) {
       for (const pos of books.pods[pod].positions) {
@@ -194,7 +201,7 @@ export function createFundServer(deps: ServerDeps): Server {
   }
 
   async function writeStateChange(pod: Pod, before: string, equityAfter: number): Promise<void> {
-    const books = replay(ledger.readAll(), config)
+    const books = replay(bookEvents(), config)
     const after = podStatus(books.pods[pod], equityAfter, books.fundHalted, config)
     if (after !== before) {
       const dd = drawdownPct(equityAfter, Math.max(books.pods[pod].peakEquityUsd, equityAfter))
@@ -253,7 +260,7 @@ export function createFundServer(deps: ServerDeps): Server {
         const pod = ownPod(role) as Pod
         const book = await polymarket.getOrderbook(input.token_id)
         const quote = quoteOrder(book, input.side, input.size_usd)
-        const books = replay(ledger.readAll(), config)
+        const books = replay(bookEvents(), config)
         const b = books.pods[pod]
         const held = b.positions.find((p) => p.token_id === input.token_id)
         const marks = await allMarks(books)
@@ -315,7 +322,7 @@ export function createFundServer(deps: ServerDeps): Server {
 
       case 'saucerswap_add_liquidity': {
         const pod = ownPod(role) as Pod
-        const books = replay(ledger.readAll(), config)
+        const books = replay(bookEvents(), config)
         const b = books.pods[pod]
         const marks = await allMarks(books)
         const equity = podEquity(b, marks)
@@ -353,7 +360,7 @@ export function createFundServer(deps: ServerDeps): Server {
 
       case 'saucerswap_remove_liquidity': {
         const pod = ownPod(role) as Pod
-        const books = replay(ledger.readAll(), config)
+        const books = replay(bookEvents(), config)
         const b = books.pods[pod]
         const state = await saucer.getPoolState()
         const held = b.lp.find((l) => l.pool_id === state.pool_contract_id)
@@ -388,7 +395,7 @@ export function createFundServer(deps: ServerDeps): Server {
         const pod: Pod = 'pod_b'
         await intent(pod, name, {})
         const result = await pyth.payUpdate()
-        const books = replay(ledger.readAll(), config)
+        const books = replay(bookEvents(), config)
         const equityAfter = podEquity(books.pods[pod], await allMarks(books)) - result.cost_usd
         await record({ pod, type: 'cost', data: { kind: 'oracle', amount_usd: result.cost_usd, tx_hash: result.tx_hash, fee_hbar: result.fee_hbar, price_usd: result.price_usd, equity_usd: equityAfter, rationale: input.rationale } })
         return ok({ ...result })
@@ -397,7 +404,7 @@ export function createFundServer(deps: ServerDeps): Server {
       case 'fund_get_positions': {
         const pods: Pod[] = input.pod ? [input.pod] : role === 'tywin' ? ['pod_a', 'pod_b'] : [ownPod(role) as Pod]
         for (const p of pods) if (!canSeePod(role, p)) return deny(name, `${role} may not see ${p}`)
-        const events = ledger.readAll()
+        const events = bookEvents()
         const books = replay(events, config)
         const marks = await allMarks(books)
         await postMarkIfChanged(events, books, marks)
@@ -416,7 +423,7 @@ export function createFundServer(deps: ServerDeps): Server {
       case 'fund_get_scorecard': {
         const scope: Pod | 'fund' = input.pod ?? (role === 'tywin' ? 'fund' : (ownPod(role) as Pod))
         if (!canSeePod(role, scope)) return deny(name, `${role} may not see ${scope}`)
-        const events = ledger.readAll()
+        const events = bookEvents()
         const books = replay(events, config)
         const marks = await allMarks(books)
         await postMarkIfChanged(events, books, marks)
@@ -426,7 +433,7 @@ export function createFundServer(deps: ServerDeps): Server {
       case 'fund_set_allocation': {
         const pod = input.pod as Pod
         if (input.amount_usd > config.fundBankrollUsd) return veto(pod, 'over bankroll', { amount_usd: input.amount_usd })
-        const books = replay(ledger.readAll(), config)
+        const books = replay(bookEvents(), config)
         const other = books.pods[pod === 'pod_a' ? 'pod_b' : 'pod_a']
         if (input.amount_usd + other.allocationUsd > config.fundBankrollUsd + 1e-9) return veto(pod, 'over bankroll', { amount_usd: input.amount_usd })
         const b = books.pods[pod]
@@ -445,7 +452,7 @@ export function createFundServer(deps: ServerDeps): Server {
       case 'fund_set_halt': {
         const data: Record<string, unknown> = { scope: input.scope, on: input.on, reason: input.reason }
         if (!input.on) {
-          const books = replay(ledger.readAll(), config)
+          const books = replay(bookEvents(), config)
           const marks = await allMarks(books)
           data.equity_usd_by_pod = { pod_a: podEquity(books.pods.pod_a, marks), pod_b: podEquity(books.pods.pod_b, marks) }
         }
