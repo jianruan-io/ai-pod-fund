@@ -12,6 +12,21 @@ describe('hcs mirror', () => {
     client = createMock<HcsClient>()
   })
 
+  describe('close', () => {
+    it('closes the client after a send so a one-off script can exit', async () => {
+      const mirror = createHcsMirror(hedera, () => client)
+      await mirror.mirror(buildEvent({ type: 'deny' }))
+      mirror.close()
+      expect(client.close).toHaveBeenCalledTimes(1)
+    })
+
+    it('does nothing when nothing was ever sent', () => {
+      const mirror = createHcsMirror(hedera, () => client)
+      expect(() => mirror.close()).not.toThrow()
+      expect(client.close).not.toHaveBeenCalled()
+    })
+  })
+
   describe('mirror', () => {
     it('sends each ledger event as one message to the topic', async () => {
       const mirror = createHcsMirror(hedera, () => client)
