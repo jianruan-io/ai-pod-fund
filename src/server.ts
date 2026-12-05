@@ -17,7 +17,7 @@ import { createHederaSaucerExecutor, SaucerSwapClient } from './venues/saucerswa
 import { checkOrder, drawdownPct } from './risk.js'
 import { canSeePod, ownPod, toolsFor } from './roles.js'
 import { buildPositions, buildScorecard, podEquity, podStatus, type Marks } from './scorecard.js'
-import type { LedgerEvent, NewEvent, Pod, ToolName } from './types.js'
+import type { LedgerEvent, MarketSummary, NewEvent, Pod, ToolName } from './types.js'
 import { nextLink, type Sha256 } from './core/chain.js'
 import { sha256Node } from './hash.js'
 import { rebuildCacheIfEmpty } from './sync.js'
@@ -34,6 +34,14 @@ export interface ServerDeps {
   /** real wallet balances in dollars, read from the chains; live mode refuses to trade without them */
   balances?: { polymarketUsd(): Promise<number>; hederaUsd(): Promise<number> }
   sha256?: Sha256
+}
+
+/** Minutes covered by an Up/Down question such as "Bitcoin Up or Down - December 5, 1:50PM-1:55PM ET"; null when it has no time range. */
+export function updownWindowMinutes(question: string): number | null {
+  const m = /(\d{1,2}):(\d{2})\s?(AM|PM)\s?-\s?(\d{1,2}):(\d{2})\s?(AM|PM)/i.exec(question)
+  if (!m) return null
+  const mins = (h: string, mm: string, ap: string) => ((Number(h) % 12) + (ap.toUpperCase() === 'PM' ? 12 : 0)) * 60 + Number(mm)
+  return (mins(m[4]!, m[5]!, m[6]!) - mins(m[1]!, m[2]!, m[3]!) + 1440) % 1440
 }
 
 const podEnum = z.enum(['pod_a', 'pod_b'])
@@ -239,15 +247,13 @@ export function createFundServer(deps: ServerDeps): Server {
           if (hours < 1) return ok({ markets: [], ...liveInfo, note: 'too close to the deadline: no market can settle in time' })
           const upDown = input.market_type === 'up_down'
           const within = Math.min(input.ending_within_hours ?? (upDown ? 1 : 168), hours, 168)
-          // Drop what is already decided (price near 0 or 1), thin books, and markets ending within the hour; keep the soonest of the rest.
-          const all = await polymarket.listMarkets({ query: input.query, limit: 100, endingWithinHours: within, kind: input.market_type })
-          const markets = all
-            .filter((m) =>
-              upDown
-                ? m.liquidity_usd >= 2000 && Date.parse(m.end_date ?? '') > now + 180_000
-                : m.yes_price >= 0.03 && m.yes_price <= 0.97 && m.liquidity_usd >= 5000 && Date.parse(m.end_date ?? '') > now + 3_600_000,
-            )
-            .slice(0, input.limit)
+          // Keep only what the fund would let you buy: not decided (price near 0 or 1), deep enough, not about to close, and for
+          // Up/Down never a 5-minute window. The filter runs inside the fetch so the soonest-ending junk cannot crowd out good markets.
+          const keep = (m: MarketSummary): boolean =>
+            upDown
+              ? m.liquidity_usd >= 2000 && Date.parse(m.end_date ?? '') > now + 180_000 && (updownWindowMinutes(m.question) ?? 15) >= 15
+              : m.yes_price >= 0.03 && m.yes_price <= 0.97 && m.liquidity_usd >= 5000 && Date.parse(m.end_date ?? '') > now + 3_600_000
+          const markets = await polymarket.listMarkets({ query: input.query, limit: input.limit, endingWithinHours: within, kind: input.market_type, accept: keep })
           return ok({ ...liveInfo, markets })
         }
         return ok({ markets: await polymarket.listMarkets({ query: input.query, limit: input.limit, endingWithinHours: input.ending_within_hours, kind: input.market_type }) })

@@ -137,7 +137,8 @@ describe('fund server in live mode', () => {
       market_id: id, condition_id: id, question: id, end_date: end, volume_usd: 0, liquidity_usd: liq,
       yes_token_id: '1', no_token_id: '2', yes_price: yes, tick_size: 0.01, min_order_shares: 5,
     })
-    polymarket.listMarkets.mockResolvedValue([m('decided', 0.01, 90000), m('thin', 0.5, 100), m('ok', 0.6, 20000), m('too-soon', 0.5, 20000, new Date(Date.now() + 600_000).toISOString())])
+    const all = [m('decided', 0.01, 90000), m('thin', 0.5, 100), m('ok', 0.6, 20000), m('too-soon', 0.5, 20000, new Date(Date.now() + 600_000).toISOString())]
+    polymarket.listMarkets.mockImplementation(async (a: any) => all.filter((x) => (a.accept ? a.accept(x) : true)))
     const c = await start()
     const res = JSON.parse(((await c.callTool({ name: 'polymarket_list_markets', arguments: {} })) as any).content[0].text)
     expect(res.markets.map((x: any) => x.market_id)).toEqual(['ok'])
