@@ -28,7 +28,7 @@ export class PolymarketClient {
     return res.json()
   }
 
-  async listMarkets(args: { query?: string; limit: number; endingWithinHours?: number; kind?: 'yes_no' | 'up_down' }): Promise<MarketSummary[]> {
+  async listMarkets(args: { query?: string; limit: number; endingWithinHours?: number; kind?: 'yes_no' | 'up_down'; accept?: (m: MarketSummary) => boolean }): Promise<MarketSummary[]> {
     const wantUpDown = args.kind === 'up_down'
     const hours = args.endingWithinHours
     let window: { min: number; max: number } | undefined
@@ -61,7 +61,7 @@ export class PolymarketClient {
         if (needle && !String(m.question).toLowerCase().includes(needle)) continue
         const tokens = JSON.parse(m.clobTokenIds ?? '[]') as string[]
         const prices = JSON.parse(m.outcomePrices ?? '[]') as string[]
-        out.push({
+        const summary: MarketSummary = {
           market_id: String(m.id),
           condition_id: m.conditionId,
           question: m.question,
@@ -74,7 +74,10 @@ export class PolymarketClient {
           tick_size: Number(m.orderPriceMinTickSize),
           min_order_shares: Number(m.orderMinSize),
           ...(isUpDown ? { kind: 'up_down' as const, outcome_labels: ['Up', 'Down'] as [string, string], fee_rate: Number(m.feeSchedule?.rate ?? 0) } : {}),
-        })
+        }
+        // the caller's own filter runs before the limit counts, so junk that ends soonest cannot crowd out the markets worth trading
+        if (args.accept && !args.accept(summary)) continue
+        out.push(summary)
         if (out.length >= args.limit) break
       }
       if (raw.length < PAGE_SIZE) break
