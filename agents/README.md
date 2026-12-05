@@ -32,5 +32,5 @@ Same three agents, re-pointed to live folders. While they point at live, they ar
 1. You run `pnpm live:env` (fills `.env.live` from 1Password) and `pnpm setup:hedera:live` (creates the mainnet topic once). Put the topic id in `LIVE_TOPIC` in `web/src/App.tsx` so the page's Live toggle shows it.
 2. `pnpm agents:workspaces:live` builds the server and makes `~/ai-pod-fund-workspaces/live/<agent>/`.
 3. In Buzz, for each existing agent: Settings, Workspace, point it to its folder under `~/ai-pod-fund-workspaces/live/`. Create the channel `ai-pod-fund-live`, add the three agents, owner only. To go back to test, point them back at `.../test/`.
-4. Create three workflows from `agents/workflows/live-sherlock-trade-check-every-5min.yaml`, `live-mike-pool-check-every-30min.yaml` and `live-tywin-fund-report-every-30min.yaml` (each starts disabled). Run each once by hand, check the page, then enable them.
+4. Create three workflows from `agents/workflows/live-sherlock-trade-check-every-5min.yaml`, `live-mike-pool-check-hourly.yaml` and `live-tywin-fund-report-every-30min.yaml` (each starts disabled). Run each once by hand, check the page, then enable them.
 5. Kill switch: ask Tywin to halt the fund, or disable the workflow.
