@@ -1,0 +1,66 @@
+markets 3360 | train windows before 1796270400
+
+=== 1. Coin profile and model fit (train = first 60% of the week) ===
+coin  windows  avg 1-min vol%  k(fit)  [k>1 means the model is too cautious]  Brier model(k=1) | model(k) | market  (test set, same samples)
+btc      672        0.132%     1.05   0.1211 | 0.1204 | 0.1337
+eth      672        0.129%     1.25   0.1199 | 0.1161 | 0.1252
+sol      672        0.133%     1.10   0.1161 | 0.1145 | 0.1305
+xrp      672        0.122%     1.15   0.1164 | 0.1147 | 0.1270
+doge     672        0.139%     1.05   0.1319 | 0.1315 | 0.1449
+
+=== 2. Market calibration by coin: buy the favorite, price 0.60-0.96, 2-10 min left (all minutes pooled, one sample per window-minute) ===
+coin   n     winrate  avgprice  edge(pts)  95%CI(winrate)  pnl/trade@slip1c(own fee)
+btc     3974    0.778     0.786     -0.9  0.764-0.790   -0.0366
+eth     3987    0.801     0.789     +1.2  0.789-0.813   -0.0010
+sol     3989    0.780     0.790     -1.0  0.767-0.792   -0.0286
+xrp     3950    0.778     0.789     -1.1  0.765-0.791   -0.0300
+doge    4036    0.764     0.791     -2.8  0.750-0.776   -0.0505
+
+=== 3. Replay, TEST WEEK-PART ONLY (last 40%), recalibrated model, both timing offsets pooled, slippage 1c ===
+btc | act every tick                                 n= 512 win=0.758 avgprice=0.737 pnl/trade=+0.0003 ±0.0264 total=$+0.1
+btc | only if chance>=price                          n= 299 win=0.829 avgprice=0.739 pnl/trade=+0.0991 ±0.0311 total=$+29.6
+btc | only if chance>=price+3pts                     n= 212 win=0.821 avgprice=0.734 pnl/trade=+0.0907 ±0.0376 total=$+19.2
+eth | act every tick                                 n= 503 win=0.769 avgprice=0.745 pnl/trade=+0.0142 ±0.0260 total=$+7.2
+eth | only if chance>=price                          n= 321 win=0.826 avgprice=0.753 pnl/trade=+0.0824 ±0.0296 total=$+26.4
+eth | only if chance>=price+3pts                     n= 256 win=0.832 avgprice=0.755 pnl/trade=+0.0890 ±0.0327 total=$+22.8
+sol | act every tick                                 n= 505 win=0.754 avgprice=0.747 pnl/trade=-0.0043 ±0.0265 total=$-2.2
+sol | only if chance>=price                          n= 299 win=0.849 avgprice=0.760 pnl/trade=+0.1120 ±0.0295 total=$+33.5
+sol | only if chance>=price+3pts                     n= 215 win=0.860 avgprice=0.737 pnl/trade=+0.1602 ±0.0347 total=$+34.4
+xrp | act every tick                                 n= 518 win=0.768 avgprice=0.751 pnl/trade=+0.0145 ±0.0258 total=$+7.5
+xrp | only if chance>=price                          n= 307 win=0.821 avgprice=0.759 pnl/trade=+0.0736 ±0.0307 total=$+22.6
+xrp | only if chance>=price+3pts                     n= 235 win=0.830 avgprice=0.747 pnl/trade=+0.1018 ±0.0348 total=$+23.9
+doge | act every tick                                n= 504 win=0.722 avgprice=0.748 pnl/trade=-0.0539 ±0.0272 total=$-27.2
+doge | only if chance>=price                         n= 250 win=0.804 avgprice=0.753 pnl/trade=+0.0590 ±0.0353 total=$+14.7
+doge | only if chance>=price+3pts                    n= 175 win=0.794 avgprice=0.739 pnl/trade=+0.0644 ±0.0436 total=$+11.3
+btc+eth | act every tick                             n= 862 win=0.785 avgprice=0.754 pnl/trade=+0.0232 ±0.0194 total=$+20.0
+btc+eth | only if chance>=price                      n= 472 win=0.841 avgprice=0.740 pnl/trade=+0.1215 ±0.0242 total=$+57.3
+btc+eth | only if chance>=price+3pts                 n= 361 win=0.834 avgprice=0.738 pnl/trade=+0.1134 ±0.0281 total=$+40.9
+sol+xrp+doge | act every tick                        n= 934 win=0.778 avgprice=0.761 pnl/trade=+0.0118 ±0.0188 total=$+11.0
+sol+xrp+doge | only if chance>=price                 n= 550 win=0.820 avgprice=0.744 pnl/trade=+0.0944 ±0.0235 total=$+51.9
+sol+xrp+doge | only if chance>=price+3pts            n= 406 win=0.818 avgprice=0.726 pnl/trade=+0.1155 ±0.0280 total=$+46.9
+btc+eth+sol+xrp+doge | act every tick                n= 985 win=0.798 avgprice=0.751 pnl/trade=+0.0488 ±0.0180 total=$+48.0
+btc+eth+sol+xrp+doge | only if chance>=price         n= 666 win=0.824 avgprice=0.731 pnl/trade=+0.1133 ±0.0214 total=$+75.5
+btc+eth+sol+xrp+doge | only if chance>=price+3pts    n= 536 win=0.821 avgprice=0.721 pnl/trade=+0.1222 ±0.0242 total=$+65.5
+
+=== 4. Same, but charging the MEASURED half-spread as slippage (from live samples) ===
+sol   samples=   2 median spread=1.0 pts  mean=1.0  p90=1.0
+xrp   samples=   2 median spread=1.0 pts  mean=1.0  p90=1.0
+btc | act every tick, spread-cost                    n= 512 win=0.758 avgprice=0.737 pnl/trade=+0.0003 ±0.0264 total=$+0.1
+btc | only if chance>=price+3pts, spread-cost        n= 212 win=0.821 avgprice=0.734 pnl/trade=+0.0907 ±0.0376 total=$+19.2
+eth | act every tick, spread-cost                    n= 503 win=0.769 avgprice=0.745 pnl/trade=+0.0142 ±0.0260 total=$+7.2
+eth | only if chance>=price+3pts, spread-cost        n= 256 win=0.832 avgprice=0.755 pnl/trade=+0.0890 ±0.0327 total=$+22.8
+sol | act every tick, spread-cost                    n= 505 win=0.754 avgprice=0.747 pnl/trade=+0.0024 ±0.0267 total=$+1.2
+sol | only if chance>=price+3pts, spread-cost        n= 215 win=0.860 avgprice=0.737 pnl/trade=+0.1683 ±0.0350 total=$+36.2
+xrp | act every tick, spread-cost                    n= 518 win=0.768 avgprice=0.751 pnl/trade=+0.0214 ±0.0260 total=$+11.1
+xrp | only if chance>=price+3pts, spread-cost        n= 235 win=0.830 avgprice=0.747 pnl/trade=+0.1093 ±0.0351 total=$+25.7
+doge | act every tick, spread-cost                   n= 504 win=0.722 avgprice=0.748 pnl/trade=-0.0539 ±0.0272 total=$-27.2
+doge | only if chance>=price+3pts, spread-cost       n= 175 win=0.794 avgprice=0.739 pnl/trade=+0.0644 ±0.0436 total=$+11.3
+btc+eth | act every tick, spread-cost                n= 862 win=0.785 avgprice=0.754 pnl/trade=+0.0232 ±0.0194 total=$+20.0
+btc+eth | only if chance>=price+3pts, spread-cost    n= 361 win=0.834 avgprice=0.738 pnl/trade=+0.1134 ±0.0281 total=$+40.9
+btc+eth+sol+xrp+doge | act every tick, spread-cost   n= 985 win=0.798 avgprice=0.751 pnl/trade=+0.0516 ±0.0181 total=$+50.8
+btc+eth+sol+xrp+doge | only if chance>=price+3pts, spread-cost n= 536 win=0.821 avgprice=0.721 pnl/trade=+0.1255 ±0.0243 total=$+67.2
+
+=== 5. How independent are the coins? share of 15-min windows where two coins finished the same direction ===
+btc-eth: 89% same direction  (n=672) | btc-sol: 82% same direction  (n=672) | btc-xrp: 83% same direction  (n=672) | btc-doge: 78% same direction  (n=672) | eth-sol: 84% same direction  (n=672) | eth-xrp: 82% same direction  (n=672) | eth-doge: 79% same direction  (n=672) | sol-xrp: 82% same direction  (n=672) | sol-doge: 82% same direction  (n=672) | xrp-doge: 80% same direction  (n=672) | 
+
+up-rate by coin: {'btc': 0.452, 'eth': 0.455, 'sol': 0.455, 'xrp': 0.454, 'doge': 0.478}

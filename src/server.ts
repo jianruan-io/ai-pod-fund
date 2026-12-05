@@ -12,7 +12,7 @@ import { PolymarketClient } from './venues/polymarket.js'
 import { CryptoPriceClient } from './venues/crypto-price.js'
 import { upDownOdds } from './updown-model.js'
 import { CRYPTO_ASSETS, updownWindowMinutes } from './updown.js'
-import { createPolymarketLive, type PolymarketLive } from './venues/polymarket-live.js'
+import { createPolymarketLive, type LiveFill, type PolymarketLive } from './venues/polymarket-live.js'
 import { checkBalanceFloor, checkLiveGate } from './live.js'
 import { hederaBalanceUsd, polymarketBalanceUsd } from './balances.js'
 import { PythClient } from './venues/pyth.js'
@@ -281,7 +281,7 @@ export function createFundServer(deps: ServerDeps): Server {
           // Up/Down never a 5-minute window. The filter runs inside the fetch so the soonest-ending junk cannot crowd out good markets.
           const keep = (m: MarketSummary): boolean =>
             upDown
-              ? m.liquidity_usd >= 2000 && Date.parse(m.end_date ?? '') > now + 180_000 && (updownWindowMinutes(m.question) ?? 15) >= 15
+              ? m.liquidity_usd >= 500 && Date.parse(m.end_date ?? '') > now + 180_000 && (updownWindowMinutes(m.question) ?? 15) >= 15
               : m.yes_price >= 0.03 && m.yes_price <= 0.97 && m.liquidity_usd >= 5000 && Date.parse(m.end_date ?? '') > now + 3_600_000
           const markets = await polymarket.listMarkets({ query: input.query, limit: input.limit, endingWithinHours: within, kind: input.market_type, accept: keep })
           return ok({ ...liveInfo, markets })
@@ -331,7 +331,7 @@ export function createFundServer(deps: ServerDeps): Server {
         if (!risk.ok) return veto(pod, risk.reason, { token_id: input.token_id, side: input.side, size_usd: input.size_usd, rationale: input.rationale })
         assertDepth(book, input.side, quote.shares)
         const market = await polymarket.getMarketByToken(input.token_id)
-        let liveFill: { orderId: string; txHashes: string[] } | undefined
+        let liveFill: LiveFill | undefined
         if (mode === 'live') {
           if (!config.live || !deps.polymarketLive) return failure('BAD_INPUT', 'live Polymarket is not configured')
           if (input.side === 'buy') {
@@ -349,23 +349,25 @@ export function createFundServer(deps: ServerDeps): Server {
               ? await deps.polymarketLive.buy({ tokenId: input.token_id, usd: input.size_usd, maxPrice: Math.min(0.99, round(quote.price + maxSlip)) })
               : await deps.polymarketLive.sell({ tokenId: input.token_id, shares: quote.shares, minPrice: Math.max(0.01, round(quote.price - maxSlip)) })
         }
-        const mark = book.mid ?? quote.price
-        const equityAfter = equity + (input.side === 'buy' ? quote.shares * mark - quote.costUsd : quote.costUsd - quote.shares * mark)
+        // In live mode the books record what the exchange really filled, not our pre-trade quote.
+        const real = liveFill && liveFill.shares > 0 && liveFill.usd > 0 ? { price: liveFill.usd / liveFill.shares, shares: liveFill.shares, costUsd: liveFill.usd } : { price: quote.price, shares: quote.shares, costUsd: quote.costUsd }
+        const mark = book.mid ?? real.price
+        const equityAfter = equity + (input.side === 'buy' ? real.shares * mark - real.costUsd : real.costUsd - real.shares * mark)
         const fill = await record({
           pod, type: 'fill',
-          data: { kind: 'prediction_trade', side: input.side, token_id: input.token_id, market_id: market.market_id, question: market.question, outcome: market.outcome, price: quote.price, shares: quote.shares, cost_usd: quote.costUsd, equity_usd: equityAfter, rationale: labelled(input.rationale, input.operator_note), ...(input.operator_note ? { operator_directed: true, operator_note: input.operator_note } : {}), ...(liveFill ? { confidence: input.confidence, polymarket_order_id: liveFill.orderId, polygon_tx_hashes: liveFill.txHashes, polygonscan_urls: liveFill.txHashes.map((h) => `https://polygonscan.com/tx/${h}`) } : {}) },
+          data: { kind: 'prediction_trade', side: input.side, token_id: input.token_id, market_id: market.market_id, question: market.question, outcome: market.outcome, price: round(real.price), shares: round(real.shares), cost_usd: round(real.costUsd), equity_usd: equityAfter, rationale: labelled(input.rationale, input.operator_note), ...(input.operator_note ? { operator_directed: true, operator_note: input.operator_note } : {}), ...(liveFill ? { confidence: input.confidence, polymarket_order_id: liveFill.orderId, polygon_tx_hashes: liveFill.txHashes, polygonscan_urls: liveFill.txHashes.map((h) => `https://polygonscan.com/tx/${h}`) } : {}) },
         })
         let finalEquity = equityAfter
         if (config.feeBps > 0) {
-          const fee = feeUsd(quote.costUsd, config.feeBps)
+          const fee = feeUsd(real.costUsd, config.feeBps)
           finalEquity = equityAfter - fee
           await record({ pod, type: 'cost', data: { kind: 'fee', amount_usd: fee, equity_usd: finalEquity } })
         }
         if (mode === 'live' && liveFill && market.fee_rate && market.fee_rate > 0) {
           // Polymarket charges takers shares x rate x price x (1 - price). Estimated from the market's published schedule.
-          const fee = round(quote.shares * market.fee_rate * quote.price * (1 - quote.price))
+          const fee = round(real.shares * market.fee_rate * real.price * (1 - real.price))
           finalEquity -= fee
-          await record({ pod, type: 'cost', data: { kind: 'taker_fee', amount_usd: fee, rate: market.fee_rate, shares: quote.shares, price: quote.price, estimated: true, equity_usd: finalEquity } })
+          await record({ pod, type: 'cost', data: { kind: 'taker_fee', amount_usd: fee, rate: market.fee_rate, shares: round(real.shares), price: round(real.price), estimated: true, equity_usd: finalEquity } })
         }
         await writeStateChange(pod, statusBefore, finalEquity)
         return ok({ order_id: liveFill?.orderId ?? fill.id, status: 'filled', simulated: mode !== 'live', ...(liveFill ? { polygonscan_urls: liveFill.txHashes.map((h) => `https://polygonscan.com/tx/${h}`) } : {}), pod, token_id: input.token_id, side: input.side, price: quote.price, shares: quote.shares, cost_usd: quote.costUsd, filled_at: fill.ts })
