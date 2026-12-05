@@ -19,6 +19,8 @@ export interface LiveSettings {
   maxEntryPrice: number
   /** shortest rationale that counts as a real reason */
   minRationaleChars: number
+  /** every wallet must keep at least this many dollars after an order: a reserve that no agent may spend */
+  minBalanceUsd: number
 }
 
 export interface LiveOrder {
@@ -76,6 +78,19 @@ export function checkLiveGate(order: LiveOrder, live: LiveSettings): LiveGate {
     const latest = deadline - live.settleBufferHours * 3_600_000
     if (end > deadline) return { ok: false, reason: 'market resolves after the deadline' }
     if (end > latest) return { ok: false, reason: `market must end at least ${live.settleBufferHours} hours before the deadline so it can settle in time` }
+  }
+  return { ok: true }
+}
+
+/** Real wallet balance must stay at or above the reserve after the order (plus a margin for fees). */
+export function checkBalanceFloor(a: { balanceUsd: number | null; sizeUsd: number; minBalanceUsd: number; wallet: string }): LiveGate {
+  if (a.balanceUsd === null || !Number.isFinite(a.balanceUsd)) {
+    return { ok: false, reason: `could not read the real ${a.wallet} balance, so no live order is allowed` }
+  }
+  const need = a.sizeUsd * 1.05
+  if (a.balanceUsd - need < a.minBalanceUsd - EPS) {
+    const usable = Math.max(0, a.balanceUsd - a.minBalanceUsd)
+    return { ok: false, reason: `the ${a.wallet} holds $${a.balanceUsd.toFixed(2)} and must keep $${a.minBalanceUsd}: at most $${usable.toFixed(2)} is usable, and this order needs about $${need.toFixed(2)}` }
   }
   return { ok: true }
 }

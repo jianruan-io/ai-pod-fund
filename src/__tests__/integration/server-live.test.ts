@@ -22,15 +22,18 @@ describe('fund server in live mode', () => {
   const clients: Client[] = []
   const posted: string[] = []
 
+  let polyBalance: () => Promise<number>
+
   async function start() {
     const config = buildConfig({
       mode: 'live', orderCapPct: 40, fundBankrollUsd: 10, podStartUsd: { pod_a: 5, pod_b: 5 }, ledgerPath: join(dir, 'live.jsonl'),
-      live: { deadlineIso: '2099-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, settleBufferHours: 6, minEdge: 0.03, minEntryPrice: 0.3, maxEntryPrice: 0.96, minRationaleChars: 40 },
+      live: { deadlineIso: '2099-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, settleBufferHours: 6, minEdge: 0.03, minEntryPrice: 0.3, maxEntryPrice: 0.96, minRationaleChars: 40, minBalanceUsd: 5 },
     })
     const ledger = new Ledger(config.ledgerPath)
     ledger.append({ role: 'tywin', mode: 'live', pod: 'pod_a', type: 'allocation', data: { amount_usd: 5, previous_usd: 0, equity_usd: 5 } })
     const server = createFundServer({
       config, ledger, polymarket, pyth: createMock<PythClient>(), saucer: createMock<SaucerSwapClient>(), polymarketLive: live,
+      balances: { polymarketUsd: () => polyBalance(), hederaUsd: async () => 50 },
       mirror: { configured: true, post: async (e) => void posted.push(e.type), close: () => {} },
     })
     const [a, b] = InMemoryTransport.createLinkedPair()
@@ -45,6 +48,7 @@ describe('fund server in live mode', () => {
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'live-'))
     posted.length = 0
+    polyBalance = async () => 100
     polymarket = createMock<PolymarketClient>()
     live = createMock<PolymarketLive>()
     polymarket.getOrderbook.mockResolvedValue(buildBook())
@@ -81,6 +85,32 @@ describe('fund server in live mode', () => {
     expect(res).toMatchObject({ ok: false, error: { code: 'VETOED' } })
     expect(live.buy).not.toHaveBeenCalled()
     expect(posted).toEqual(['veto'])
+  })
+
+  it('vetoes a buy that would leave the Polymarket wallet under the $5 reserve', async () => {
+    polyBalance = async () => 6.5
+    const c = await start()
+    const res = await call(c, { token_id: '111', side: 'buy', size_usd: 2, confidence: 0.9, rationale: why })
+    expect(res).toMatchObject({ ok: false, error: { code: 'VETOED' } })
+    expect(res.error.message).toMatch(/must keep \$5/)
+    expect(live.buy).not.toHaveBeenCalled()
+  })
+
+  it('refuses to trade when the real balance cannot be read', async () => {
+    polyBalance = async () => {
+      throw new Error('rpc down')
+    }
+    const c = await start()
+    const res = await call(c, { token_id: '111', side: 'buy', size_usd: 2, confidence: 0.9, rationale: why })
+    expect(res.error.message).toMatch(/could not read the real/)
+    expect(live.buy).not.toHaveBeenCalled()
+  })
+
+  it('shows the real wallet balances and the reserve in fund_get_positions', async () => {
+    polyBalance = async () => 13.4
+    const c = await start()
+    const res = JSON.parse(((await c.callTool({ name: 'fund_get_positions', arguments: {} })) as any).content[0].text)
+    expect(res.wallets).toMatchObject({ polymarket_wallet_usd: 13.4, hedera_wallet_usd: 50, reserve_usd: 5 })
   })
 
   it('vetoes a market that resolves after the deadline', async () => {

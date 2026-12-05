@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { loadBooks, type BooksView, type Network } from './data.js'
 import { sha256Web } from './hash.js'
+import { LIVE_START } from '../../src/config.js'
 
 const MIRROR: Record<Network, string> = {
   testnet: 'https://testnet.mirrornode.hedera.com',
@@ -15,6 +16,7 @@ const params = new URLSearchParams(window.location.search)
 type Env = 'test' | 'live'
 /** Hedera mainnet topic of the live fund; set it once `pnpm setup:hedera:live` has created it. */
 const LIVE_TOPIC: string | null = '0.0.10978354'
+const LIVE_START_USD = { pod_a: LIVE_START.pod_a, pod_b: LIVE_START.pod_b }
 
 const ENVS: Record<Env, { network: Network; topic: string | null }> = {
   test: { network: 'testnet', topic: params.get('test') ?? params.get('topic') ?? '0.0.11738405' },
@@ -59,7 +61,7 @@ export function App() {
     let alive = true
     const load = async () => {
       try {
-        const next = await loadBooks({ mirrorUrl: MIRROR[NETWORK], topicId: TOPIC, network: NETWORK, sha256: sha256Web })
+        const next = await loadBooks({ mirrorUrl: MIRROR[NETWORK], topicId: TOPIC, network: NETWORK, sha256: sha256Web, podStartUsd: env === 'live' ? LIVE_START_USD : undefined, startAt: env === 'live' ? LIVE_START.at : undefined })
         if (!alive) return
         setView(next)
         setError(null)
@@ -121,7 +123,7 @@ function Books({ view }: { view: BooksView }) {
   return (
     <>
       <section id="pnl">
-        <Head title="P&L" note="USD · marked to market" />
+        <Head title="P&L" note={view.mode === 'live' ? `USD · marked to market · measured against the real wallet balances at ${new Date(LIVE_START.at).toLocaleString()}` : 'USD · marked to market'} />
         <Statement view={view} />
       </section>
 
