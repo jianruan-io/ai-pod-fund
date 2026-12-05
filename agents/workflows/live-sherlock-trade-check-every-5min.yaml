@@ -1,17 +1,20 @@
-# LIVE: asks Sherlock to look for ONE Polymarket trade every 5 minutes, in #ai-pod-fund-live. REAL MONEY.
-# Why 5 minutes: the Up/Down markets last 15 minutes, so a 30-minute rhythm would miss most windows. Each window gets about three looks.
-# Sherlock decides alone. Limits are enforced by the fund server, not by this message: $1 per order, $3 at work, $5 wallet reserve,
-# one position per window and coin. Skipping is a normal answer.
+# LIVE: Sherlock's STANDING ORDER every 5 minutes in #ai-pod-fund-live. REAL MONEY. Always keep a $1 trade working.
+# Why: waiting for a perfect edge meant no trade ever happened (the market prices these windows efficiently). This message IS the
+# operator's instruction, so Sherlock passes it as operator_note. The fund then skips only the confidence, edge and price-range rules,
+# labels each order OPERATOR-DIRECTED on the public record, and still enforces $1 per order, $3 at work (so at most 3 open), the $5 wallet
+# reserve and the deadline. Goal: pick the side most likely to finish in profit, not a perfect edge.
+# Needs LIVE_OPERATOR_DEMO=1 in .env.live (and the agents restarted).
+# Expected result: a high win rate with small wins and occasional bigger losses. Honest P&L is near break-even minus fees, never guaranteed.
 # Create it from #ai-pod-fund-live in Buzz: Workflows -> Create workflow -> YAML tab -> paste this file.
 # Starts disabled. Run it once by hand, then turn it on. Buzz runs schedules on UTC. Turn it off before the deadline (Dec 6, 11:00 AM ET).
-name: "LIVE Sherlock: look for one Polymarket trade (every 5 min) - real money"
-description: "Every 5 minutes, asks Sherlock to check his positions, list the short crypto Up/Down markets (15 min to 4 h) and the Yes/No markets, work out the real odds with the price tool, and place at most one $1 order only if the odds beat the price. Skipping is a fine answer."
+name: "LIVE Sherlock: always keep a $1 trade working (every 5 min, standing order) - real money"
+description: "Every 5 minutes, Sherlock must place one $1 Polymarket trade unless he already holds 3 open positions or no Up/Down market of 15+ minutes has 3+ minutes left. He picks the side with the highest model chance of winning, says the model chance and price honestly, and the record labels it operator-directed."
 enabled: false
 trigger:
   on: schedule
   cron: "*/5 * * * *"
 steps:
-  - id: sherlock_looks_for_one_polymarket_trade
-    name: "Sherlock: check positions, look for ONE Polymarket trade worth $1 (or skip and say why)"
+  - id: sherlock_places_standing_order_trade
+    name: "Sherlock: place one $1 trade on the side most likely to win (standing operator order)"
     action: send_message
-    text: "@Sherlock - PM trade check (Polymarket pod): check your positions, then list the Up/Down markets ending within 4 hours (market_type up_down) and the Yes/No markets. Work out the real odds with crypto_price_context. Trade only if the odds beat the price and you can give a short reason. Max $1 per order. Never trade 5-minute markets. Doing nothing is a fine answer: say why. Reply ONLY in the plain-English layout from your AGENTS.md (bold headings, no jargon)."
+    text: "@Sherlock - PM standing operator order (every 5 min): follow the Always act section of your AGENTS.md. Unless you already hold 3 open positions, place ONE $1 trade now on the Up/Down market (15 minutes or longer, at least 3 minutes left) and side with the highest model chance from crypto_price_context. Pass operator_note quoting this order. Do not skip because the edge is small. Say your model chance and the price honestly. Reply ONLY in the plain-English layout from your AGENTS.md (bold headings, no jargon)."
