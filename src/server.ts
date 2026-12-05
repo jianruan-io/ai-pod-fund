@@ -44,6 +44,9 @@ export interface ServerDeps {
 
 export { updownWindowMinutes }
 
+/** An operator-directed order says so in its recorded reason, so the public record never passes it off as the agent's own call. */
+const labelled = (rationale: string | undefined, note: string | undefined): string | undefined => (note ? `OPERATOR-DIRECTED ("${note}"). ${rationale ?? ''}`.trim() : rationale)
+
 const podEnum = z.enum(['pod_a', 'pod_b'])
 const SCHEMAS = {
   polymarket_list_markets: z.object({
@@ -64,9 +67,10 @@ const SCHEMAS = {
     size_usd: z.number().positive(),
     rationale: z.string().max(500).optional(),
     confidence: z.number().min(0).max(1).optional(),
+    operator_note: z.string().max(300).optional(),
   }),
   saucerswap_get_pool_state: z.object({}),
-  saucerswap_add_liquidity: z.object({ budget_usd: z.number().positive(), rationale: z.string().max(500).optional(), confidence: z.number().min(0).max(1).optional() }),
+  saucerswap_add_liquidity: z.object({ budget_usd: z.number().positive(), rationale: z.string().max(500).optional(), confidence: z.number().min(0).max(1).optional(), operator_note: z.string().max(300).optional() }),
   saucerswap_remove_liquidity: z.object({ lp_tokens: z.number().positive(), rationale: z.string().max(500).optional() }),
   pyth_pay_price_update: z.object({ rationale: z.string().max(500).optional() }),
   fund_get_positions: z.object({ pod: podEnum.optional() }),
@@ -80,9 +84,9 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   polymarket_list_markets: 'List active Polymarket Yes/No markets, highest volume first. Optional text filter on the question. Set ending_within_hours (1 to 168) to list only markets that end in that window, soonest first. Set market_type to up_down for the short crypto Up or Down markets (5 minutes to 1 hour, settled by a Chainlink price): then yes_token_id is Up and no_token_id is Down, and fee_rate is the taker fee rate.',
   crypto_price_context: 'For one short crypto Up/Down market, read the live coin price, the price at the start of its window, the minutes left and the recent volatility, and get the model chance that it ends Up or Down plus the number to pass as `confidence`. Use the `asset` and `window_start` fields from polymarket_list_markets and the market end_date as window_end. Read-only and free.',
   polymarket_get_orderbook: 'Read the live order book for one outcome token: best bid, best ask, mid and the best 10 levels per side.',
-  polymarket_place_order: 'Buy or sell shares of one outcome token at the best live price. size_usd is the dollar size. Paper mode fills are simulated. In live mode this spends real money: you must pass confidence (0 to 1, your honest probability the trade wins) and a rationale of at least 40 characters, and the market must resolve before the fund deadline.',
+  polymarket_place_order: 'Buy or sell shares of one outcome token at the best live price. size_usd is the dollar size. Paper mode fills are simulated. In live mode this spends real money: you must pass confidence (0 to 1, your honest probability the trade wins) and a rationale of at least 40 characters, and the market must resolve before the fund deadline. Only when the operator has told you in this conversation to place a specific trade, pass operator_note with their words (20 to 300 characters); that one order then skips the confidence, edge and price-range rules, is labelled operator-directed in the record, and still obeys every cap, the reserve and the deadline.',
   saucerswap_get_pool_state: 'Read the SaucerSwap USDC/HBAR pool: reserves, LP supply, HBAR price and the value of one LP token in USD.',
-  saucerswap_add_liquidity: 'Add liquidity to the SaucerSwap USDC/HBAR pool with a USD budget: swaps half to USDC, then deposits both sides. Sends real Hedera transactions. In live mode pass confidence (0 to 1) and a rationale of at least 40 characters.',
+  saucerswap_add_liquidity: 'Add liquidity to the SaucerSwap USDC/HBAR pool with a USD budget: swaps half to USDC, then deposits both sides. Sends real Hedera transactions. In live mode pass confidence (0 to 1) and a rationale of at least 40 characters. Only when the operator told you to add liquidity, pass operator_note with their words instead of confidence.',
   saucerswap_remove_liquidity: 'Remove liquidity from the SaucerSwap USDC/HBAR pool by burning lp_tokens. Sends a real Hedera transaction.',
   pyth_pay_price_update: 'Pay the Pyth update fee in HBAR on Hedera testnet to post the HBAR/USD price. Booked as a cost.',
   fund_get_positions: "Show a pod's cash and open positions.",
@@ -313,7 +317,7 @@ export function createFundServer(deps: ServerDeps): Server {
           if (!config.live || !deps.polymarketLive) return failure('BAD_INPUT', 'live Polymarket is not configured')
           if (input.side === 'buy') {
             const end = (await polymarket.getMarketEnd(input.token_id)) ?? null
-            const gate = checkLiveGate({ kind: 'buy', sizeUsd: input.size_usd, confidence: input.confidence, rationale: input.rationale, exposureUsd: exposureUsd(books), marketEndIso: end, entryPrice: quote.price, heldShares: held?.shares ?? 0, now: new Date() }, config.live)
+            const gate = checkLiveGate({ kind: 'buy', sizeUsd: input.size_usd, confidence: input.confidence, rationale: input.rationale, exposureUsd: exposureUsd(books), marketEndIso: end, entryPrice: quote.price, heldShares: held?.shares ?? 0, operatorNote: input.operator_note, now: new Date() }, config.live)
             if (!gate.ok) return veto(pod, gate.reason, { token_id: input.token_id, side: input.side, size_usd: input.size_usd, confidence: input.confidence, rationale: input.rationale })
             const balanceUsd = await deps.balances?.polymarketUsd().catch(() => null) ?? null
             const floor = checkBalanceFloor({ balanceUsd, sizeUsd: input.size_usd, minBalanceUsd: config.live.minBalanceUsd, wallet: 'Polymarket wallet' })
@@ -330,7 +334,7 @@ export function createFundServer(deps: ServerDeps): Server {
         const equityAfter = equity + (input.side === 'buy' ? quote.shares * mark - quote.costUsd : quote.costUsd - quote.shares * mark)
         const fill = await record({
           pod, type: 'fill',
-          data: { kind: 'prediction_trade', side: input.side, token_id: input.token_id, market_id: market.market_id, question: market.question, outcome: market.outcome, price: quote.price, shares: quote.shares, cost_usd: quote.costUsd, equity_usd: equityAfter, rationale: input.rationale, ...(liveFill ? { confidence: input.confidence, polymarket_order_id: liveFill.orderId, polygon_tx_hashes: liveFill.txHashes, polygonscan_urls: liveFill.txHashes.map((h) => `https://polygonscan.com/tx/${h}`) } : {}) },
+          data: { kind: 'prediction_trade', side: input.side, token_id: input.token_id, market_id: market.market_id, question: market.question, outcome: market.outcome, price: quote.price, shares: quote.shares, cost_usd: quote.costUsd, equity_usd: equityAfter, rationale: labelled(input.rationale, input.operator_note), ...(input.operator_note ? { operator_directed: true, operator_note: input.operator_note } : {}), ...(liveFill ? { confidence: input.confidence, polymarket_order_id: liveFill.orderId, polygon_tx_hashes: liveFill.txHashes, polygonscan_urls: liveFill.txHashes.map((h) => `https://polygonscan.com/tx/${h}`) } : {}) },
         })
         let finalEquity = equityAfter
         if (config.feeBps > 0) {
@@ -368,7 +372,7 @@ export function createFundServer(deps: ServerDeps): Server {
         if (!risk.ok) return veto(pod, risk.reason, { tool: name, budget_usd: input.budget_usd, rationale: input.rationale })
         const state = await saucer.getPoolState()
         if (mode === 'live' && config.live) {
-          const gate = checkLiveGate({ kind: 'lp_add', sizeUsd: input.budget_usd, confidence: input.confidence, rationale: input.rationale, exposureUsd: exposureUsd(books), now: new Date() }, config.live)
+          const gate = checkLiveGate({ kind: 'lp_add', sizeUsd: input.budget_usd, confidence: input.confidence, rationale: input.rationale, exposureUsd: exposureUsd(books), operatorNote: input.operator_note, now: new Date() }, config.live)
           if (!gate.ok) return veto(pod, gate.reason, { tool: name, budget_usd: input.budget_usd, confidence: input.confidence, rationale: input.rationale })
           const balanceUsd = await deps.balances?.hederaUsd().catch(() => null) ?? null
           const floor = checkBalanceFloor({ balanceUsd, sizeUsd: input.budget_usd, minBalanceUsd: config.live.minBalanceUsd, wallet: 'Hedera wallet' })
@@ -380,7 +384,7 @@ export function createFundServer(deps: ServerDeps): Server {
         const equityAfterFill = equity - costUsd + result.lp_tokens * state.lp_price_usd
         await record({
           pod, type: 'fill',
-          data: { kind: 'lp_add', pool_id: state.pool_contract_id, lp_tokens: result.lp_tokens, cost_usd: costUsd, usdc_amount: result.usdc_amount, hbar_amount: result.hbar_amount, tx_ids: result.tx_ids, equity_usd: equityAfterFill, rationale: input.rationale },
+          data: { kind: 'lp_add', pool_id: state.pool_contract_id, lp_tokens: result.lp_tokens, cost_usd: costUsd, usdc_amount: result.usdc_amount, hbar_amount: result.hbar_amount, tx_ids: result.tx_ids, equity_usd: equityAfterFill, rationale: labelled(input.rationale, input.operator_note), ...(input.operator_note ? { operator_directed: true, operator_note: input.operator_note } : {}) },
         })
         const gasUsd = result.fee_hbar * state.hbar_price_usd
         const finalEquity = equityAfterFill - gasUsd

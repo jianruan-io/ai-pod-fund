@@ -21,6 +21,8 @@ export interface LiveSettings {
   minRationaleChars: number
   /** every wallet must keep at least this many dollars after an order: a reserve that no agent may spend */
   minBalanceUsd: number
+  /** operator-directed trades allowed (LIVE_OPERATOR_DEMO=1): one order the operator told the agent to place, which skips the confidence, edge and price-range rules only */
+  operatorDemo?: boolean
   /** events stamped before this moment are pre-launch and are left out of the books (they stay in the chain) */
   startAtIso?: string
 }
@@ -38,6 +40,8 @@ export interface LiveOrder {
   entryPrice?: number
   /** shares of this outcome already held: no adding to a position */
   heldShares?: number
+  /** set when the operator told the agent to place this order: quoted words from the operator */
+  operatorNote?: string
   now: Date
 }
 
@@ -46,11 +50,17 @@ export type LiveGate = { ok: true } | { ok: false; reason: string }
 const EPS = 1e-9
 
 export function checkLiveGate(order: LiveOrder, live: LiveSettings): LiveGate {
-  if (typeof order.confidence !== 'number' || !(order.confidence >= 0 && order.confidence <= 1)) {
-    return { ok: false, reason: 'live orders need a confidence between 0 and 1' }
-  }
-  if (order.confidence < live.minConfidence - EPS) {
-    return { ok: false, reason: `confidence ${order.confidence} is below the live minimum ${live.minConfidence}` }
+  const operator = order.operatorNote !== undefined
+  if (operator) {
+    if (!live.operatorDemo) return { ok: false, reason: 'operator-directed orders are switched off (the operator sets LIVE_OPERATOR_DEMO=1 to allow them)' }
+    if (order.operatorNote!.trim().length < 20) return { ok: false, reason: 'an operator-directed order must quote the operator\'s instruction (at least 20 characters)' }
+  } else {
+    if (typeof order.confidence !== 'number' || !(order.confidence >= 0 && order.confidence <= 1)) {
+      return { ok: false, reason: 'live orders need a confidence between 0 and 1' }
+    }
+    if (order.confidence < live.minConfidence - EPS) {
+      return { ok: false, reason: `confidence ${order.confidence} is below the live minimum ${live.minConfidence}` }
+    }
   }
   if ((order.rationale ?? '').trim().length < live.minRationaleChars) {
     return { ok: false, reason: `live orders need a rationale of at least ${live.minRationaleChars} characters` }
@@ -70,11 +80,15 @@ export function checkLiveGate(order: LiveOrder, live: LiveSettings): LiveGate {
     const end = order.marketEndIso ? Date.parse(order.marketEndIso) : NaN
     if (!Number.isFinite(end)) return { ok: false, reason: 'market has no end date, so it cannot be shown to settle in time' }
     const p = order.entryPrice
-    if (typeof p !== 'number' || p < live.minEntryPrice - EPS || p > live.maxEntryPrice + EPS) {
-      return { ok: false, reason: `thesis: buy only heavy favorites priced ${live.minEntryPrice} to ${live.maxEntryPrice} (this one is ${p ?? 'unknown'})` }
-    }
-    if (order.confidence < p + live.minEdge - EPS) {
-      return { ok: false, reason: `no edge: confidence ${order.confidence} must beat the price ${p} by at least ${live.minEdge} to cover costs` }
+    if (!operator) {
+      if (typeof p !== 'number' || p < live.minEntryPrice - EPS || p > live.maxEntryPrice + EPS) {
+        return { ok: false, reason: `thesis: buy only heavy favorites priced ${live.minEntryPrice} to ${live.maxEntryPrice} (this one is ${p ?? 'unknown'})` }
+      }
+      if ((order.confidence as number) < p + live.minEdge - EPS) {
+        return { ok: false, reason: `no edge: confidence ${order.confidence} must beat the price ${p} by at least ${live.minEdge} to cover costs` }
+      }
+    } else if (typeof p !== 'number' || p < 0.05 || p > 0.97) {
+      return { ok: false, reason: `even an operator-directed buy must be priced 0.05 to 0.97 (this one is ${p ?? 'unknown'})` }
     }
     if ((order.heldShares ?? 0) > 0) return { ok: false, reason: 'thesis: one position per outcome, no adding to it' }
     const latest = deadline - live.settleBufferHours * 3_600_000

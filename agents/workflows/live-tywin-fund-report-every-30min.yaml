@@ -1,0 +1,16 @@
+# LIVE: asks Tywin for the fund report every 30 minutes, 5 minutes after Mike's pool check, in #ai-pod-fund-live. REAL MONEY.
+# Tywin reads both pods and the real wallet balances, confirms each wallet is above the $5 reserve, stops anything wrong,
+# and posts the fund report with P&L against the launch snapshot and proof links.
+# Create it from #ai-pod-fund-live in Buzz: Workflows -> Create workflow -> YAML tab -> paste this file.
+# Starts disabled. Run it once by hand, then turn it on. Buzz runs schedules on UTC. Turn it off before the deadline (Dec 6, 11:00 AM ET).
+name: "LIVE Tywin: fund report and risk check (every 30 min) - real money"
+description: "Every 30 minutes, at :05 and :35 (after Mike's pool check), asks Tywin to read both pods and the real wallet balances, confirm each wallet is above the $5 reserve, stop anything that looks wrong, and post the fund report with P&L against the starting point, positions and proof links."
+enabled: false
+trigger:
+  on: schedule
+  cron: "5,35 * * * *"
+steps:
+  - id: tywin_reports_pnl_and_checks_balances
+    name: "Tywin: check both pods against real wallet balances, stop anything wrong, post the fund report"
+    action: send_message
+    text: "@Tywin - CIO fund report (risk desk): read both pods and the real wallet balances, confirm each wallet is above the $5 reserve, stop anything that looks wrong, and post the fund report: P&L against the starting point, positions, and proof links. Reply ONLY in the plain-English layout from your AGENTS.md (bold headings, no jargon)."
