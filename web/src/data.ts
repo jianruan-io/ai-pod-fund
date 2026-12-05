@@ -52,6 +52,8 @@ export interface BooksView {
 export interface LoadArgs {
   /** starting dollars per pod; the live fund starts each pod at what its wallet holds above the reserve */
   podStartUsd?: { pod_a: number; pod_b: number }
+  /** messages stamped before this moment are pre-launch and are left out of the books (they still count in the chain check) */
+  startAt?: string
   mirrorUrl: string
   topicId: string
   network: Network
@@ -119,7 +121,7 @@ function amount(e: LedgerEvent): number | null {
   return null
 }
 
-export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256, podStartUsd }: LoadArgs): Promise<BooksView> {
+export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256, podStartUsd, startAt }: LoadArgs): Promise<BooksView> {
   const config = loadConfig({ ROLE: 'tywin', MODE: 'paper', ...(podStartUsd ? { POD_A_START_USD: String(podStartUsd.pod_a), POD_B_START_USD: String(podStartUsd.pod_b) } : {}) })
   const messages = await fetchTopicMessages(mirrorUrl, topicId, fetchFn)
   const verify = await verifyChains(messages.map((m) => m.text), sha256)
@@ -138,6 +140,7 @@ export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256, 
       continue
     }
     if (typeof e?.id !== 'string' || typeof e.type !== 'string') continue
+    if (startAt && e.ts < startAt) continue
     events.push(e)
     if (nav.length === 0) nav.push({ ts: e.ts, pod_a: config.podStartUsd.pod_a, pod_b: config.podStartUsd.pod_b, fund: startFund })
     const d = e.data as Record<string, any>
