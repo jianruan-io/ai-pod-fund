@@ -6,6 +6,7 @@ export type ToolName =
   | 'polymarket_list_markets'
   | 'polymarket_get_orderbook'
   | 'polymarket_place_order'
+  | 'crypto_price_context'
   | 'saucerswap_get_pool_state'
   | 'saucerswap_add_liquidity'
   | 'saucerswap_remove_liquidity'
@@ -71,4 +72,7 @@ export interface MarketSummary {
   outcome_labels?: [string, string]
   /** taker fee rate for this market (fee = shares x rate x price x (1 - price)) */
   fee_rate?: number
+  /** only on Up/Down markets: the coin, and when the window started (so crypto_price_context can be asked about it) */
+  asset?: string
+  window_start?: string
 }

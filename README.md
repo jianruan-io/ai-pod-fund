@@ -26,6 +26,7 @@ The three agents are defined in [`agents/`](agents/README.md), in the same layou
 |---|---|---|---|---|---|---|---|
 | `polymarket_list_markets` | Polymarket | none (public read) | yes | yes | no | tested | recorded and live responses; `ending_within_hours` lists markets that settle soon, soonest first |
 | `polymarket_get_orderbook` | Polymarket | none (public read) | no | yes | no | tested | recorded real responses; book sorted best-first |
+| `crypto_price_context` | Coinbase public prices | none (public read) | no | yes | no | tested | live coin price, window-start price and recent volatility for one Up/Down market; returns the model chance of Up or Down and the `confidence` to pass |
 | `polymarket_place_order` | Polymarket | Polygon | no | yes | no | tested | simulated fill at the real best price in paper mode |
 | `saucerswap_get_pool_state` | SaucerSwap | none (public read) | no | no | yes | tested | recorded and live testnet pool; LP price from reserves |
 | `saucerswap_add_liquidity` | SaucerSwap | Hedera testnet (real transaction) | no | no | yes | built | fakes in tests; real transactions in `pnpm check:live` |
