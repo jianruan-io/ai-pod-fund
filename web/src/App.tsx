@@ -76,6 +76,10 @@ export function App() {
     <div className="app">
       <aside className="side">
         <div className="brand">AI Pod Fund</div>
+        <div className="seg" role="tablist" aria-label="Environment">
+          <button role="tab" aria-selected={env === 'test'} className={env === 'test' ? 'on' : ''} onClick={() => pick('test')}>Test</button>
+          <button role="tab" aria-selected={env === 'live'} className={env === 'live' ? 'on' : ''} onClick={() => pick('live')}>Live</button>
+        </div>
         <nav>
           {SECTIONS.map(([id, label]) => (
             <a key={id} href={`#${id}`}>{label}</a>
@@ -97,12 +101,6 @@ export function App() {
         </dl>
       </aside>
       <main className="main">
-        <div className="envbar">
-          <div className="seg" role="tablist" aria-label="Environment">
-            <button role="tab" aria-selected={env === 'test'} className={env === 'test' ? 'on' : ''} onClick={() => pick('test')}>Test · testnet · paper</button>
-            <button role="tab" aria-selected={env === 'live'} className={env === 'live' ? 'on' : ''} onClick={() => pick('live')}>Live · mainnet</button>
-          </div>
-        </div>
         {!TOPIC && <div className="notice">Live has no mainnet topic yet. Nothing has traded with real money. Open with <code>?live=0.0.N</code> once the live topic exists.</div>}
         {error && <div className="notice bad">Topic unreachable: {error}</div>}
         {TOPIC && !view && !error && <div className="notice">Reading topic…</div>}
@@ -123,13 +121,13 @@ function Books({ view }: { view: BooksView }) {
   return (
     <>
       <section id="statement">
-        <Head title="Fund statement" note="USD · marked to market · all pods" />
+        <Head title="Fund statement" note="USD · marked to market" />
         <Statement view={view} />
       </section>
 
       <section id="performance">
-        <Head title="Net P&L over time" note="USD, cumulative since start" />
-        <PnlChart view={view} />
+        <Head title="Performance" note="USD · one row per mark posted to the topic" />
+        <Performance view={view} />
       </section>
 
       <section id="positions">
@@ -232,82 +230,40 @@ function Statement({ view }: { view: BooksView }) {
   )
 }
 
-/** Cumulative net P&L against the starting allocation, one scope at a time, with a hover readout. */
-function PnlChart({ view }: { view: BooksView }) {
-  const [scope, setScope] = useState<Scope>('fund')
-  const [hover, setHover] = useState<number | null>(null)
-  const start = scope === 'fund' ? view.fund.allocation_usd : view.pods[scope].allocation_usd
-  const series = view.nav.map((p) => ({ ts: p.ts, v: p[scope] - start }))
-  const tabs: Array<[Scope, string]> = [['fund', 'Fund'], ['pod_a', 'Pod A'], ['pod_b', 'Pod B']]
-
-  const W = 1000
-  const H = 200
-  const P = { l: 64, r: 12, t: 10, b: 24 }
-  let body: React.ReactNode = <div className="empty">The chart starts at the first mark posted to the topic.</div>
-
-  if (series.length >= 2) {
-    const vals = series.map((s) => s.v)
-    let lo = Math.min(0, ...vals)
-    let hi = Math.max(0, ...vals)
-    if (hi - lo < 0.02) {
-      hi += 0.01
-      lo -= 0.01
-    }
-    const padv = (hi - lo) * 0.1
-    lo -= padv
-    hi += padv
-    const x = (i: number) => P.l + (i / (series.length - 1)) * (W - P.l - P.r)
-    const y = (v: number) => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b)
-    const path = series.map((s, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(s.v).toFixed(1)}`).join(' ')
-    const ticks = Array.from({ length: 4 }, (_, i) => lo + ((hi - lo) * i) / 3)
-    const h = hover === null ? null : series[hover]!
-    body = (
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        className="chart"
-        role="img"
-        aria-label="Cumulative net P&L"
-        onMouseLeave={() => setHover(null)}
-        onMouseMove={(e) => {
-          const r = e.currentTarget.getBoundingClientRect()
-          const px = ((e.clientX - r.left) / r.width) * W
-          setHover(Math.max(0, Math.min(series.length - 1, Math.round(((px - P.l) / (W - P.l - P.r)) * (series.length - 1)))))
-        }}
-      >
-        {ticks.map((t) => (
-          <g key={t}>
-            <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} className="grid" />
-            <text x={P.l - 8} y={y(t) + 4} textAnchor="end" className="axis">{money(t, true)}</text>
-          </g>
-        ))}
-        <line x1={P.l} x2={W - P.r} y1={y(0)} y2={y(0)} className="zero" />
-        <path d={path} className="line" />
-        <text x={P.l} y={H - 6} className="axis">{time(series[0]!.ts)}</text>
-        <text x={W - P.r} y={H - 6} textAnchor="end" className="axis">{time(series[series.length - 1]!.ts)}</text>
-        {h && hover !== null && (
-          <g>
-            <line x1={x(hover)} x2={x(hover)} y1={P.t} y2={H - P.b} className="cross" />
-            <circle cx={x(hover)} cy={y(h.v)} r={3.5} className="dotmark" />
-            <g transform={`translate(${Math.min(x(hover) + 8, W - 170)},${P.t + 2})`}>
-              <rect width={160} height={36} rx={3} className="tipbox" />
-              <text x={8} y={14} className="tiptime">{time(h.ts)}</text>
-              <text x={8} y={29} className="tipval">{money(h.v, true)}</text>
-            </g>
-          </g>
-        )}
-      </svg>
-    )
-  }
-
+/** Net P&L after each mark posted to the topic, as plain numbers. */
+function Performance({ view }: { view: BooksView }) {
+  const sa = view.pods.pod_a.allocation_usd
+  const sb = view.pods.pod_b.allocation_usd
+  const rows = [...view.nav].reverse()
   return (
-    <>
-      <div className="tabs">
-        {tabs.map(([k, label]) => (
-          <button key={k} className={scope === k ? 'on' : ''} onClick={() => setScope(k)}>{label}</button>
-        ))}
-      </div>
-      {body}
-    </>
+    <div className="sheet tall">
+      <table>
+        <thead>
+          <tr>
+            <th>Mark time</th>
+            <th className="num">Pod A NAV</th>
+            <th className="num">Pod B NAV</th>
+            <th className="num">Fund NAV</th>
+            <th className="num">Pod A P&amp;L</th>
+            <th className="num">Pod B P&amp;L</th>
+            <th className="num">Fund P&amp;L</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.ts + r.fund}>
+              <td className="nowrap">{time(r.ts)}</td>
+              <td className="num">{money(r.pod_a)}</td>
+              <td className="num">{money(r.pod_b)}</td>
+              <td className="num">{money(r.fund)}</td>
+              <td className={`num ${tone(r.pod_a - sa)}`}>{money(r.pod_a - sa, true)}</td>
+              <td className={`num ${tone(r.pod_b - sb)}`}>{money(r.pod_b - sb, true)}</td>
+              <td className={`num ${tone(r.fund - sa - sb)}`}>{money(r.fund - sa - sb, true)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
