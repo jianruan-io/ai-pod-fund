@@ -12,3 +12,5 @@ data/
 e2e/proof/
 test-results/
 web/dist
+.env.polymarket
+!.env.polymarket.example
