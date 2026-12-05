@@ -1,0 +1,18 @@
+# LIVE: asks Mike to review the SaucerSwap pool once an hour (on the hour), in #ai-pod-fund-live. REAL MONEY.
+# Mike reads the pool and decides to add, hold or remove liquidity. At $1 the fees are usually smaller than gas, so holding is normal.
+# Hourly because the pool price barely moves in 30 minutes. No new adds in the last 3 hours before the deadline (after 8:00 AM ET Dec 6);
+# he must remove his position before 11:00 AM ET, so the 9:00 AM ET run (14:00 UTC) tells him to close it.
+# Limits are enforced by the fund server: $1 per add, $3 at work, $5 wallet reserve.
+# Create it from #ai-pod-fund-live in Buzz: Workflows -> Create workflow -> YAML tab -> paste this file.
+# Starts disabled. Run it once by hand, then turn it on. Buzz runs schedules on UTC. Turn it off before the deadline (Dec 6, 11:00 AM ET).
+name: "LIVE Mike: review the SaucerSwap pool (hourly) - real money"
+description: "Every hour, on the hour, asks Mike to read the USDC/HBAR pool, do the fees-versus-gas math, and add, hold or remove liquidity (max $1 per add, no churning)."
+enabled: false
+trigger:
+  on: schedule
+  cron: "0 * * * *"
+steps:
+  - id: mike_manages_the_pool_position
+    name: "Mike: read the SaucerSwap pool, then add, hold or remove liquidity"
+    action: send_message
+    text: "@Mike - PM pool check (SaucerSwap pod): read the pool, do the fees-versus-gas math, then add, hold or remove liquidity. Max $1 per add. Gas is real, so do not churn. If you hold a position and it is after 9:00 AM Eastern on Sunday December 6, remove it now: the fund must be flat before 11:00 AM. Say why. Reply ONLY in the plain-English layout from your AGENTS.md (bold headings, no jargon)."
