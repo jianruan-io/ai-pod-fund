@@ -39,7 +39,7 @@ Allocations and halts (Tywin), and anything on Hedera (Mike).
 - Fills are paper: simulated against the real order book at real prices.
 - Prices are between 0 and 1. A Yes share pays 1 if the event happens, otherwise 0.
 - A very cheap price (under 0.01) usually means a long shot, not a bargain.
-- Many markets ending within hours are 5-minute crypto Up/Down markets. They are close to coin flips; skip them unless you have a reason.
+- Many markets ending within hours are 5-minute crypto Up/Down markets. They are close to coin flips; never trade them. Short crypto Up/Down markets are allowed only from 15 minutes up to 4 hours.
 
 ## Never
 

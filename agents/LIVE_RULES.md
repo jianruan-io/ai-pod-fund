@@ -36,11 +36,11 @@ You choose, from `polymarket_list_markets` (already filtered to markets that can
 
 ### Short crypto Up/Down markets
 
-`polymarket_list_markets` with `market_type: "up_down"` lists 5-minute to 1-hour crypto markets (will the price be up or down over the window), settled by a Chainlink price. In these, `yes_token_id` is Up and `no_token_id` is Down, and `fee_rate` is the taker fee rate (BTC is higher than the rest). They settle fast, so they give real P&L inside a recording.
+`polymarket_list_markets` with `market_type: "up_down"` lists short crypto markets (will the price be up or down over the window), settled by a Chainlink price. In these, `yes_token_id` is Up and `no_token_id` is Down, and `fee_rate` is the taker fee rate (BTC is higher than the rest). They settle fast, so they give real P&L inside a recording.
 
 - They are the most competed markets: bots trade them in milliseconds. You cannot win a speed race, so never chase a move. Public price feeds show you what the market already shows.
 - Buy only in the last minutes of a window, when the direction is mostly decided and the price is already 0.85 to 0.96, and only if you can say why the price will still hold at the close.
-- Prefer 15-minute and 1-hour windows over 5-minute ones: one turn of yours takes minutes.
+- Trade only windows of 15 minutes up to 4 hours. Never trade a 5-minute window: it is a coin flip and one turn of yours takes minutes.
 - Check the order book spread first. A wide spread (more than 2 cents) is a skip.
 - One position per window and per coin. Still at most 3 open at once.
 

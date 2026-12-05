@@ -112,7 +112,11 @@ if (!execute) {
 await client.setupTradingApprovals()
 // Fill-and-kill orders die if the book moves between the quote and the order, so allow 5 cents of slippage over the live price.
 const livePrice = await client.estimateMarketPrice({ assetId, side: OrderSide.BUY, amount: Number(amount.toFixed(2)) })
-const maxPrice = Math.min(0.99, livePrice + 0.05)
+const maxPrice = Math.min(Number(value('max-price') ?? '0.9'), livePrice + 0.05)
+if (livePrice > maxPrice) {
+  console.error(`Live price ${livePrice.toFixed(3)} is above the max price ${maxPrice.toFixed(3)} (--max-price, default 0.9). Nothing was placed.`)
+  process.exit(1)
+}
 console.log(`live price ${livePrice.toFixed(3)}, will accept up to ${maxPrice.toFixed(3)}`)
 const response = await client.placeMarketOrder({ assetId, side: OrderSide.BUY, amount: amount.toFixed(2), maxPrice: maxPrice.toFixed(3) })
 if (!response.ok) {
