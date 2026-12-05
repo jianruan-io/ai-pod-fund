@@ -60,23 +60,21 @@ Event types: `deny`, `veto`, `fill`, `cost`, `allocation`, `halt`, `state_change
 | Polymarket market list | `GET https://gamma-api.polymarket.com/markets` | tested |
 | Polymarket order book | `GET https://clob.polymarket.com/book?token_id=...` (levels are not sorted) | tested |
 
-## Secrets: 1Password only
+## Secrets: 1Password fills `.env` once
 
-No secret lives in a file. `.env.tpl` holds only `op://` references, and `op run` injects the values into the process.
+`.env.example` is committed and holds `op://` references for the secrets. One command fills the gitignored `.env` with the real values; after that every script and test just reads `.env` and never calls 1Password.
 
 | 1Password item (vault `ETHGlobal`) | Field | Used for |
 |---|---|---|
 | `Hedera` | `ACCOUNT_ID` | Hedera testnet account |
-| `Hedera` | `HEX_ENCODED_PRIVATE_KEY` | ECDSA key that signs ledger messages |
-| `Hedera` | `TOPIC_ID` | HCS topic; created by `pnpm setup:hedera` |
+| `Hedera` | `HEX_ENCODED_PRIVATE_KEY` | ECDSA key that signs transactions |
+| `Hedera` | `TOPIC_ID` | HCS topic; created once by `pnpm setup:hedera` |
 
 ```
 op signin
-pnpm setup:hedera     # once: creates the topic, saves TOPIC_ID to 1Password
-pnpm start:paper      # server with secrets injected
+pnpm env:fill         # once: writes .env from .env.example using 1Password
+pnpm setup:hedera     # once, only if the topic does not exist yet
 pnpm check:live       # every tool against real services (real Hedera testnet liquidity add and remove), then reads the topic back
-pnpm check:settlement open    # Polymarket: paper position in a market that ends soon
-pnpm check:settlement status  # after it ends: PASS only if it settled to 1 or 0
 ```
 
 ## Needs from the operator before anything real runs

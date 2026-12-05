@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Real-agent smoke test: a real Claude agent calls the fund MCP tools in paper mode.
 #   bash e2e/agent-smoke.sh sherlock   Polymarket: finds a market that ends soon, reads its book, paper buys, reads the scorecard
-#   op run --env-file=.env.tpl -- bash e2e/agent-smoke.sh mike
+#   bash e2e/agent-smoke.sh mike
 #                                      SaucerSwap: reads the pool, adds and removes a small amount of liquidity on Hedera testnet
 # Needs the claude CLI and network access. Mike's run sends real testnet transactions, so it needs the Hedera settings
-# (inject them with `op run`; nothing secret is written to a file).
+# (read from .env, which `pnpm env:fill` fills once from 1Password).
 set -euo pipefail
 
 ROLE="${1:-sherlock}"
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+if [ -f .env ]; then set -a; . ./.env; set +a; fi
 pnpm build >/dev/null
 
 WORK="$(mktemp -d)"
@@ -25,7 +27,7 @@ case "$ROLE" in
     EXPECT='"kind":"prediction_trade"'
     ;;
   mike)
-    : "${HEDERA_TESTNET_ACCOUNT_ID:?run this with: op run --env-file=.env.tpl -- bash e2e/agent-smoke.sh mike}"
+    : "${HEDERA_TESTNET_ACCOUNT_ID:?run pnpm env:fill once to fill .env}"
     ENVJSON='"ROLE": "mike", "MODE": "paper", "LEDGER_PATH": "'"$LEDGER"'", "HEDERA_TESTNET_ACCOUNT_ID": "${HEDERA_TESTNET_ACCOUNT_ID}", "HEDERA_TESTNET_PRIVATE_KEY": "${HEDERA_TESTNET_PRIVATE_KEY}", "HEDERA_TESTNET_TOPIC_ID": "${HEDERA_TESTNET_TOPIC_ID}"'
     PROMPT='You are Mike, a liquidity provider. Using only the ai-pod-fund-paper tools: 1) call saucerswap_get_pool_state, 2) call saucerswap_add_liquidity with budget_usd 2, 3) call fund_get_scorecard, 4) call saucerswap_remove_liquidity with all the lp_tokens you just received. Then reply with one line: the LP tokens received, the first transaction URL, and the scorecard net_pnl_usd.'
     ALLOWED="${S}saucerswap_get_pool_state,${S}saucerswap_add_liquidity,${S}saucerswap_remove_liquidity,${S}fund_get_scorecard,${S}fund_get_positions"
