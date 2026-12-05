@@ -1,6 +1,8 @@
 import { Client, PrivateKey, TopicMessageSubmitTransaction } from '@hiero-ledger/sdk'
 import type { HederaSettings } from './config.js'
 import type { LedgerEvent } from './types.js'
+import { encodeEvent } from './core/chain.js'
+import { ToolError } from './errors.js'
 
 export interface HcsClient {
   submit(topicId: string, message: string): Promise<void>
@@ -8,12 +10,13 @@ export interface HcsClient {
 }
 
 export interface HcsMirror {
-  mirror(event: LedgerEvent): Promise<void>
+  /** True when a topic is configured; events then must be posted before the action they describe runs. */
+  readonly configured: boolean
+  /** Post one event and wait for the receipt. Throws UPSTREAM_ERROR when it cannot; resolves without sending when no topic is configured. */
+  post(event: LedgerEvent): Promise<void>
   /** Release the network connection. One-off scripts call this so the process can exit. */
   close(): void
 }
-
-const MAX_BYTES = 1000
 
 function defaultFactory(settings: HederaSettings): HcsClient {
   const client = Client.forTestnet()
@@ -29,29 +32,28 @@ function defaultFactory(settings: HederaSettings): HcsClient {
   }
 }
 
-function encode(event: LedgerEvent): string {
-  let message = JSON.stringify(event)
-  if (Buffer.byteLength(message) > MAX_BYTES) {
-    const { rationale: _r, question: _q, ...slim } = event.data as Record<string, unknown>
-    message = JSON.stringify({ ...event, data: slim })
-  }
-  return message
-}
-
 export function createHcsMirror(
   settings: HederaSettings | undefined,
   factory: (s: HederaSettings) => HcsClient = defaultFactory,
 ): HcsMirror {
   let client: HcsClient | undefined
+  let warned = false
   return {
-    async mirror(event) {
-      if (!settings) return
+    configured: settings !== undefined,
+    async post(event) {
+      if (!settings) {
+        if (!warned) {
+          warned = true
+          process.stderr.write('no Hedera topic configured: events are kept locally only\n')
+        }
+        return
+      }
       try {
         client ??= factory(settings)
-        await client.submit(settings.topicId, encode(event))
+        await client.submit(settings.topicId, encodeEvent(event))
       } catch (err) {
         const text = String((err as Error)?.message ?? err).split(settings.privateKey).join('[key]')
-        process.stderr.write(`hcs mirror failed: ${text}\n`)
+        throw new ToolError('UPSTREAM_ERROR', `could not post to the Hedera topic: ${text}`)
       }
     },
     close() {

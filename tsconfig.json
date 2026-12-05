@@ -9,7 +9,9 @@
     "skipLibCheck": true,
     "outDir": "dist",
     "rootDir": ".",
+    "lib": ["ES2022", "DOM"],
+    "jsx": "react-jsx",
     "types": ["node"]
   },
-  "include": ["src", "e2e", "scripts"]
+  "include": ["src", "e2e", "scripts", "web/src"]
 }

@@ -11,3 +11,4 @@ specs/
 data/
 e2e/proof/
 test-results/
+web/dist

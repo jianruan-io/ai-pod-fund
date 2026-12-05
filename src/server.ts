@@ -15,6 +15,9 @@ import { checkOrder, drawdownPct } from './risk.js'
 import { canSeePod, ownPod, toolsFor } from './roles.js'
 import { buildPositions, buildScorecard, podEquity, podStatus, type Marks } from './scorecard.js'
 import type { LedgerEvent, NewEvent, Pod, ToolName } from './types.js'
+import { nextLink, type Sha256 } from './core/chain.js'
+import { sha256Node } from './hash.js'
+import { rebuildCacheIfEmpty } from './sync.js'
 
 export interface ServerDeps {
   config: Config
@@ -23,6 +26,7 @@ export interface ServerDeps {
   pyth: PythClient
   saucer: SaucerSwapClient
   mirror: HcsMirror
+  sha256?: Sha256
 }
 
 const podEnum = z.enum(['pod_a', 'pod_b'])
@@ -75,10 +79,42 @@ export function createFundServer(deps: ServerDeps): Server {
   const role = config.role
   const allowed = new Set<ToolName>(toolsFor(role))
 
-  const record = async (e: Omit<NewEvent, 'role' | 'mode'>): Promise<LedgerEvent> => {
-    const event = ledger.append({ role, mode, ...e })
-    await mirror.mirror(event)
-    return event
+  const sha256 = deps.sha256 ?? sha256Node
+
+  // The topic is the truth. Every event is posted and confirmed before it is cached, so no action
+  // runs on an event the chain does not have. One at a time, so counters never repeat.
+  let chainQueue: Promise<unknown> = Promise.resolve()
+  const record = (e: Omit<NewEvent, 'role' | 'mode'>): Promise<LedgerEvent> => {
+    const run = chainQueue.then(async () => {
+      const link = await nextLink(ledger.readAll(), role, sha256)
+      const event = ledger.stamp({ role, mode, ...e }, link)
+      await mirror.post(event)
+      ledger.store(event)
+      return event
+    })
+    chainQueue = run.catch(() => undefined)
+    return run
+  }
+
+  /** Before a real transaction: put the intent on the chain first, so a down topic means no transaction. */
+  const intent = (pod: Pod, tool: string, data: Record<string, unknown>) => record({ pod, type: 'state_change', data: { kind: 'intent', tool, ...data } })
+
+  let lastPool: Record<string, number> | undefined
+  const round = (n: number) => Number(n.toFixed(8))
+
+  /** Post a mark (prices and equities used) when they changed since the last one. Best effort: a read never fails because of it. */
+  async function postMarkIfChanged(events: LedgerEvent[], books: ReturnType<typeof replay>, marks: Marks): Promise<void> {
+    const equity = { pod_a: round(podEquity(books.pods.pod_a, marks)), pod_b: round(podEquity(books.pods.pod_b, marks)) }
+    const markObj: Record<string, number | null> = {}
+    for (const [k, v] of marks) markObj[k] = v === null ? null : round(v)
+    const last = [...events].reverse().find((x) => x.type === 'mark')
+    const lastData = last?.data as { marks?: unknown; equity_usd?: unknown } | undefined
+    if (lastData && JSON.stringify(lastData.marks) === JSON.stringify(markObj) && JSON.stringify(lastData.equity_usd) === JSON.stringify(equity)) return
+    try {
+      await record({ pod: null, type: 'mark', data: { marks: markObj, equity_usd: equity, ...(lastPool ? { pool: lastPool } : {}) } })
+    } catch (err) {
+      process.stderr.write(`mark not posted: ${(err as Error).message}\n`)
+    }
   }
 
   async function marksFor(tokens: string[]): Promise<Marks> {
@@ -106,7 +142,9 @@ export function createFundServer(deps: ServerDeps): Server {
       const pools = new Set((['pod_a', 'pod_b'] as Pod[]).flatMap((p) => books.pods[p].lp.map((l) => l.pool_id)))
       let price: number | null = null
       try {
-        price = (await saucer.getPoolState()).lp_price_usd
+        const pool = await saucer.getPoolState()
+        price = pool.lp_price_usd
+        lastPool = { reserve_usdc: pool.reserve_usdc, reserve_hbar: pool.reserve_hbar, lp_supply: pool.lp_supply, hbar_price_usd: pool.hbar_price_usd, lp_price_usd: pool.lp_price_usd }
       } catch {
         price = null
       }
@@ -227,6 +265,7 @@ export function createFundServer(deps: ServerDeps): Server {
         )
         if (!risk.ok) return veto(pod, risk.reason, { tool: name, budget_usd: input.budget_usd, rationale: input.rationale })
         const state = await saucer.getPoolState()
+        await intent(pod, name, { budget_usd: input.budget_usd })
         const result = await saucer.addLiquidity(input.budget_usd)
         const costUsd = result.hbar_spent * state.hbar_price_usd
         const equityAfterFill = equity - costUsd + result.lp_tokens * state.lp_price_usd
@@ -258,6 +297,7 @@ export function createFundServer(deps: ServerDeps): Server {
           config,
         )
         if (!risk.ok) return veto(pod, risk.reason, { tool: name, lp_tokens: input.lp_tokens, rationale: input.rationale })
+        await intent(pod, name, { lp_tokens: input.lp_tokens })
         const result = await saucer.removeLiquidity(input.lp_tokens)
         const proceedsUsd = result.usdc_out * state.usdc_price_usd + result.hbar_out * state.hbar_price_usd
         const equityAfterFill = equity - input.lp_tokens * state.lp_price_usd + proceedsUsd
@@ -274,6 +314,7 @@ export function createFundServer(deps: ServerDeps): Server {
 
       case 'pyth_pay_price_update': {
         const pod: Pod = 'pod_b'
+        await intent(pod, name, {})
         const result = await pyth.payUpdate()
         const books = replay(ledger.readAll(), config)
         const equityAfter = podEquity(books.pods[pod], await allMarks(books)) - result.cost_usd
@@ -285,7 +326,9 @@ export function createFundServer(deps: ServerDeps): Server {
         const pods: Pod[] = input.pod ? [input.pod] : role === 'tywin' ? ['pod_a', 'pod_b'] : [ownPod(role) as Pod]
         for (const p of pods) if (!canSeePod(role, p)) return deny(name, `${role} may not see ${p}`)
         const events = ledger.readAll()
-        const marks = await allMarks(replay(events, config))
+        const books = replay(events, config)
+        const marks = await allMarks(books)
+        await postMarkIfChanged(events, books, marks)
         return ok({ pods: buildPositions({ events, config, marks, pods }) })
       }
 
@@ -293,7 +336,9 @@ export function createFundServer(deps: ServerDeps): Server {
         const scope: Pod | 'fund' = input.pod ?? (role === 'tywin' ? 'fund' : (ownPod(role) as Pod))
         if (!canSeePod(role, scope)) return deny(name, `${role} may not see ${scope}`)
         const events = ledger.readAll()
-        const marks = await allMarks(replay(events, config))
+        const books = replay(events, config)
+        const marks = await allMarks(books)
+        await postMarkIfChanged(events, books, marks)
         return ok({ ...buildScorecard({ events, config, marks, scope, asOf: new Date().toISOString() }) })
       }
 
@@ -370,9 +415,18 @@ async function main(): Promise<void> {
     }
     throw err
   }
+  const ledger = new Ledger(config.ledgerPath)
+  if (config.hedera) {
+    try {
+      const sync = await rebuildCacheIfEmpty(ledger, config.mirrorUrl, config.hedera.topicId)
+      if (sync.rebuilt) process.stderr.write(`rebuilt the local cache from the topic: ${sync.events} events\n`)
+    } catch (err) {
+      process.stderr.write(`could not read the topic to rebuild the cache: ${(err as Error).message}\n`)
+    }
+  }
   const server = createFundServer({
     config,
-    ledger: new Ledger(config.ledgerPath),
+    ledger,
     polymarket: new PolymarketClient(),
     pyth: new PythClient(config, { apiKey: config.pythApiKey, accountId: config.hedera?.accountId, privateKey: config.hedera?.privateKey }),
     saucer: new SaucerSwapClient(

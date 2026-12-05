@@ -64,6 +64,26 @@ Event types: `deny`, `veto`, `fill`, `cost`, `allocation`, `halt`, `state_change
 | Polymarket market list | `GET https://gamma-api.polymarket.com/markets` | tested |
 | Polymarket order book | `GET https://clob.polymarket.com/book?token_id=...` (levels are not sorted) | tested |
 
+## The Hedera topic is the source of truth
+
+Every decision the fund makes is posted to a Hedera Consensus Service topic and confirmed **before** it runs or is saved locally. If the topic cannot be reached, the fund does not trade. The local ledger file is only a cache: delete it and the server rebuilds it from the topic at start.
+
+- **Chained events:** each event carries a per-agent counter and the hash of that agent's previous message, so a missing or edited message shows up as a gap or a bad link.
+- **Marks:** the fund posts a `mark` (prices and equities it used) whenever they change, so the books can be valued from the topic alone.
+- **Proof for real trades:** SaucerSwap events carry their transaction IDs, so each one links to HashScan.
+
+### The live P&L page
+
+`web/` is a static page that reads the topic straight from the public mirror node, verifies the chains and rebuilds NAV, P&L, costs, positions and every entry with the same replay code the server uses. No backend.
+
+```
+pnpm web:dev                          # local, live reload
+pnpm web:build                        # static files in web/dist (published to GitHub Pages by .github/workflows/pages.yml)
+open ?topic=0.0.123&network=testnet   # pick the topic in the page address
+pnpm check:onchain <topicId>          # PASS only if the page's numbers equal an independent replay of the topic
+pnpm demo:onchain                     # creates a fresh test topic, runs a short session into it, prints the page link
+```
+
 ## Secrets: 1Password fills `.env` once
 
 `.env.example` is committed and holds `op://` references for the secrets. One command fills the gitignored `.env` with the real values; after that every script and test just reads `.env` and never calls 1Password.
