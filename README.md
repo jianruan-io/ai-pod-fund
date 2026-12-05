@@ -90,9 +90,9 @@ pnpm demo:onchain                     # creates a fresh test topic, runs a short
 
 | 1Password item (vault `ETHGlobal`) | Field | Used for |
 |---|---|---|
-| `Hedera` | `ACCOUNT_ID` | Hedera testnet account |
-| `Hedera` | `HEX_ENCODED_PRIVATE_KEY` | ECDSA key that signs transactions |
-| `Hedera` | `TOPIC_ID` | HCS topic; created once by `pnpm setup:hedera` |
+| `Hedera Test` | `ACCOUNT_ID` | Hedera testnet account |
+| `Hedera Test` | `HEX_ENCODED_PRIVATE_KEY` | ECDSA key that signs transactions |
+| `Hedera Test` | `TOPIC_ID` | HCS topic; created once by `pnpm setup:hedera` |
 
 ```
 op signin
