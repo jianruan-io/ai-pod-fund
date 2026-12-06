@@ -116,6 +116,5 @@ section { margin-bottom: 30px; scroll-margin-top: 72px; }
 .poly-act { display: inline-flex; align-items: center; gap: 8px; }
 .act { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; color: #fff; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; }
 .chip { display: inline-block; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; }
-.chip.down { background: #fee2e2; color: #b91c1c; }
-.chip.up { background: #dcfce7; color: #15803d; }
+.chip { background: #f3f4f6; color: #374151; }
 .shares { color: #9ca3af; font-size: 12px; }

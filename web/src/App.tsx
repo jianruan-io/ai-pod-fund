@@ -297,7 +297,7 @@ function Bets({ bets }: { bets: Bet[] }) {
               <th>Market</th>
               <th className="num">Value</th>
               <th>Time</th>
-              <th />
+              <th>Proof</th>
             </tr>
           </thead>
           <tbody>
@@ -314,14 +314,15 @@ function Bets({ bets }: { bets: Bet[] }) {
                     <span className="mkt">
                       <CoinIcon question={info[b.market_id]?.question ?? ''} />
                       <span>{info[b.market_id]?.question ?? `Market ${b.market_id}`}</span>
-                      <span className={`chip ${sd === 'Up' ? 'up' : 'down'}`}>{sd} {cents}</span>
+                      <span className="chip">{sd === 'Up' ? '▲' : '▼'} {sd} {cents}</span>
                       {b.activity !== 'Redeem' && <span className="shares">{b.shares.toFixed(1)} shares</span>}
                     </span>
                   </td>
-                  <td className={`num ${b.activity === 'Redeem' ? 'pos' : ''}`}>{b.activity === 'Loss' || b.value_usd === null ? '–' : money(b.value_usd, true)}</td>
+                  <td className={`num ${b.activity === 'Redeem' ? 'pos' : b.activity === 'Loss' ? 'neg' : ''}`}>{b.activity === 'Loss' || b.value_usd === null ? '–' : money(b.value_usd, true)}</td>
                   <td className="nowrap muted" title={time(b.ts)}>{ago(b.ts)}</td>
                   <td className="nowrap">
-                    {b.pending ? <span title="Polymarket has settled it; the agent has not written it to Hedera yet">…</span> : <a href={b.hashscan} target="_blank" rel="noreferrer" title={`Hedera message ${b.seq}`}>↗</a>}
+                    {b.pending ? <span title="Polymarket has settled it; the agent has not written it to Hedera yet">…</span> : <a href={b.hashscan} target="_blank" rel="noreferrer" title={`Hedera message ${b.seq}`}>Hedera ↗</a>}
+                    {b.polygon.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer" className="tx" title="The trade on Polygon">Polygon ↗</a>)}
                   </td>
                 </tr>
               )
@@ -329,7 +330,7 @@ function Bets({ bets }: { bets: Bet[] }) {
           </tbody>
         </table>
       </div>
-      <p className="muted">Same lines as Polymarket's History tab. Buy shows dollars spent (Polymarket's fee is inside it), Redeem shows dollars paid back, Loss pays nothing. ↗ opens the proof on Hedera.</p>
+      <p className="muted">Same lines as Polymarket's History tab. Buy shows dollars spent (Polymarket's fee is inside it), Redeem shows dollars paid back, Loss pays nothing. Proof links open the record on Hedera (our books) and, for buys, the trade on Polygon (Polymarket's chain).</p>
     </>
   )
 }

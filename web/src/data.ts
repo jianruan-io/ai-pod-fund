@@ -47,6 +47,8 @@ export interface Bet {
   pending: boolean
   hashscan: string
   txLinks: string[]
+  /** Polygon transactions behind a buy (the real Polymarket trade) */
+  polygon: string[]
 }
 
 export interface Bridge {
@@ -250,7 +252,7 @@ export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256, 
     if (e.type !== 'fill') return
     const d = e.data as Record<string, any>
     const row = rowOf.get(e.id)
-    const common = { key: e.id, ts: e.ts, seq: row?.seq ?? 0, hashscan: row?.hashscan ?? '', txLinks: row?.txLinks ?? [], market_id: String(d.market_id), token_id: String(d.token_id) }
+    const common = { key: e.id, ts: e.ts, seq: row?.seq ?? 0, hashscan: row?.hashscan ?? '', txLinks: row?.txLinks ?? [], polygon: Array.isArray(d.polygonscan_urls) ? d.polygonscan_urls : [], market_id: String(d.market_id), token_id: String(d.token_id) }
     if (d.kind === 'prediction_trade' && d.side === 'buy') {
       const fee = events.slice(i + 1, i + 4).find((x) => x.type === 'cost' && (x.data as any).kind === 'taker_fee')
       buys.set(common.token_id, d.price)
