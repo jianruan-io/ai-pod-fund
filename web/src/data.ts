@@ -131,7 +131,7 @@ async function pendingSettlements(events: LedgerEvent[], config: ReturnType<type
   for (const pod of ['pod_a', 'pod_b'] as Pod[]) {
     for (const pos of books.pods[pod].positions) {
       try {
-        const res = await fetchFn(`https://gamma-api.polymarket.com/markets/${pos.market_id}`)
+        const res = await fetchFn(`https://gamma-api.polymarket.com/markets/${pos.market_id}?_=${Date.now()}`, { cache: 'no-store' })
         if (!res.ok) continue
         const m = (await res.json()) as { closed?: boolean; outcomePrices?: string; clobTokenIds?: string }
         if (m.closed !== true) continue
