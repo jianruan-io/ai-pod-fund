@@ -5,7 +5,7 @@ import { encodeEvent } from './core/chain.js'
 import { ToolError } from './errors.js'
 
 export interface HcsClient {
-  submit(topicId: string, message: string): Promise<void>
+  submit(topicId: string, message: string): Promise<string | void>
   close?(): void
 }
 
@@ -13,7 +13,7 @@ export interface HcsMirror {
   /** True when a topic is configured; events then must be posted before the action they describe runs. */
   readonly configured: boolean
   /** Post one event and wait for the receipt. Throws UPSTREAM_ERROR when it cannot; resolves without sending when no topic is configured. */
-  post(event: LedgerEvent): Promise<void>
+  post(event: LedgerEvent): Promise<string | void>
   /** Release the network connection. One-off scripts call this so the process can exit. */
   close(): void
 }
@@ -25,6 +25,7 @@ function defaultFactory(settings: HederaSettings): HcsClient {
     async submit(topicId, message) {
       const tx = await new TopicMessageSubmitTransaction({ topicId, message }).execute(client)
       await tx.getReceipt(client)
+      return tx.transactionId?.toString()
     },
     close() {
       client.close()
@@ -50,7 +51,7 @@ export function createHcsMirror(
       }
       try {
         client ??= factory(settings)
-        await client.submit(settings.topicId, encodeEvent(event))
+        return (await client.submit(settings.topicId, encodeEvent(event))) || undefined
       } catch (err) {
         const text = String((err as Error)?.message ?? err).split(settings.privateKey).join('[key]')
         throw new ToolError('UPSTREAM_ERROR', `could not post to the Hedera topic: ${text}`)

@@ -133,11 +133,22 @@ export function createFundServer(deps: ServerDeps): Server {
   // The topic is the truth. Every event is posted and confirmed before it is cached, so no action
   // runs on an event the chain does not have. One at a time, so counters never repeat.
   let chainQueue: Promise<unknown> = Promise.resolve()
+  const hederaTx = new Map<string, string>()
+  /** where a reader can check an event on Hedera: the topic, and the exact transaction when it was just posted */
+  const hederaRef = (event?: LedgerEvent) => {
+    const topic = config.hedera?.topicId
+    if (!topic) return undefined
+    const net = config.hedera?.network === 'mainnet' ? 'mainnet' : 'testnet'
+    const tx = event ? hederaTx.get(event.id) : undefined
+    const txUrl = tx ? `https://hashscan.io/${net}/transaction/${tx.replace('@', '-').replace(/\.(\d+)$/, '-$1')}` : undefined
+    return { topic_id: topic, topic_url: `https://hashscan.io/${net}/topic/${topic}`, ...(txUrl ? { transaction_url: txUrl } : {}) }
+  }
   const record = (e: Omit<NewEvent, 'role' | 'mode'>): Promise<LedgerEvent> => {
     const run = chainQueue.then(async () => {
       const link = await nextLink(ledger.readAll(), role, sha256)
       const event = ledger.stamp({ role, mode, ...e }, link)
-      await mirror.post(event)
+      const txId = await mirror.post(event)
+      if (typeof txId === 'string') hederaTx.set(event.id, txId)
       ledger.store(event)
       return event
     })
@@ -395,7 +406,7 @@ export function createFundServer(deps: ServerDeps): Server {
           await record({ pod, type: 'cost', data: { kind: 'taker_fee', amount_usd: fee, rate: market.fee_rate, shares: round(real.shares), price: round(real.price), estimated: true, equity_usd: finalEquity } })
         }
         await writeStateChange(pod, statusBefore, finalEquity)
-        return ok({ order_id: liveFill?.orderId ?? fill.id, status: 'filled', simulated: mode !== 'live', ...(liveFill ? { polygonscan_urls: liveFill.txHashes.map((h) => `https://polygonscan.com/tx/${h}`) } : {}), pod, token_id: input.token_id, side: input.side, price: quote.price, shares: quote.shares, cost_usd: quote.costUsd, filled_at: fill.ts })
+        return ok({ hedera: hederaRef(fill), order_id: liveFill?.orderId ?? fill.id, status: 'filled', simulated: mode !== 'live', ...(liveFill ? { polygonscan_urls: liveFill.txHashes.map((h) => `https://polygonscan.com/tx/${h}`) } : {}), pod, token_id: input.token_id, side: input.side, price: quote.price, shares: quote.shares, cost_usd: quote.costUsd, filled_at: fill.ts })
       }
 
       case 'saucerswap_get_pool_state':
@@ -428,7 +439,7 @@ export function createFundServer(deps: ServerDeps): Server {
         const result = await saucer.addLiquidity(input.budget_usd)
         const costUsd = result.hbar_spent * state.hbar_price_usd
         const equityAfterFill = equity - costUsd + result.lp_tokens * state.lp_price_usd
-        await record({
+        const lpFill = await record({
           pod, type: 'fill',
           data: { kind: 'lp_add', pool_id: state.pool_contract_id, lp_tokens: result.lp_tokens, cost_usd: costUsd, usdc_amount: result.usdc_amount, hbar_amount: result.hbar_amount, tx_ids: result.tx_ids, equity_usd: equityAfterFill, rationale: labelled(input.rationale, input.operator_note), ...(input.operator_note ? { operator_directed: true, operator_note: input.operator_note } : {}) },
         })
@@ -436,7 +447,7 @@ export function createFundServer(deps: ServerDeps): Server {
         const finalEquity = equityAfterFill - gasUsd
         await record({ pod, type: 'cost', data: { kind: 'gas', amount_usd: gasUsd, fee_hbar: result.fee_hbar, tx_ids: result.tx_ids, equity_usd: finalEquity } })
         await writeStateChange(pod, statusBefore, finalEquity)
-        return ok({ simulated: false, network: `hedera-${network}`, pod, pool_contract_id: state.pool_contract_id, lp_tokens: result.lp_tokens, usdc_amount: result.usdc_amount, hbar_amount: result.hbar_amount, cost_usd: costUsd, fee_hbar: result.fee_hbar, tx_ids: result.tx_ids, hashscan_urls: result.tx_ids.map(hashscan) })
+        return ok({ hedera: hederaRef(lpFill), simulated: false, network: `hedera-${network}`, pod, pool_contract_id: state.pool_contract_id, lp_tokens: result.lp_tokens, usdc_amount: result.usdc_amount, hbar_amount: result.hbar_amount, cost_usd: costUsd, fee_hbar: result.fee_hbar, tx_ids: result.tx_ids, hashscan_urls: result.tx_ids.map(hashscan) })
       }
 
       case 'saucerswap_remove_liquidity': {
@@ -460,7 +471,7 @@ export function createFundServer(deps: ServerDeps): Server {
         const result = await saucer.removeLiquidity(input.lp_tokens)
         const proceedsUsd = result.usdc_out * state.usdc_price_usd + result.hbar_out * state.hbar_price_usd
         const equityAfterFill = equity - input.lp_tokens * state.lp_price_usd + proceedsUsd
-        await record({
+        const lpFill = await record({
           pod, type: 'fill',
           data: { kind: 'lp_remove', pool_id: state.pool_contract_id, lp_tokens: input.lp_tokens, proceeds_usd: proceedsUsd, usdc_amount: result.usdc_out, hbar_amount: result.hbar_out, tx_ids: result.tx_ids, equity_usd: equityAfterFill, rationale: input.rationale },
         })
@@ -468,7 +479,7 @@ export function createFundServer(deps: ServerDeps): Server {
         const finalEquity = equityAfterFill - gasUsd
         await record({ pod, type: 'cost', data: { kind: 'gas', amount_usd: gasUsd, fee_hbar: result.fee_hbar, tx_ids: result.tx_ids, equity_usd: finalEquity } })
         await writeStateChange(pod, statusBefore, finalEquity)
-        return ok({ simulated: false, network: `hedera-${network}`, pod, pool_contract_id: state.pool_contract_id, lp_tokens: input.lp_tokens, usdc_out: result.usdc_out, hbar_out: result.hbar_out, proceeds_usd: proceedsUsd, fee_hbar: result.fee_hbar, tx_ids: result.tx_ids, hashscan_urls: result.tx_ids.map(hashscan) })
+        return ok({ hedera: hederaRef(lpFill), simulated: false, network: `hedera-${network}`, pod, pool_contract_id: state.pool_contract_id, lp_tokens: input.lp_tokens, usdc_out: result.usdc_out, hbar_out: result.hbar_out, proceeds_usd: proceedsUsd, fee_hbar: result.fee_hbar, tx_ids: result.tx_ids, hashscan_urls: result.tx_ids.map(hashscan) })
       }
 
       case 'pyth_pay_price_update': {
@@ -505,7 +516,7 @@ export function createFundServer(deps: ServerDeps): Server {
         const pods: Pod[] = input.pod ? [input.pod] : role === 'tywin' ? ['pod_a', 'pod_b'] : [ownPod(role) as Pod]
         for (const p of pods) if (!canSeePod(role, p)) return deny(name, `${role} may not see ${p}`)
         const events = bookEvents()
-        return ok({ pods: pods.map((p) => buildResults(events, p, input.limit ?? 10)) })
+        return ok({ hedera: hederaRef(), pods: pods.map((p) => buildResults(events, p, input.limit ?? 10)) })
       }
 
       case 'fund_record_reflection': {

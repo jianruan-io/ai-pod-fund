@@ -26,7 +26,7 @@ describe('fund server in live mode', () => {
 
   async function start() {
     const config = buildConfig({
-      mode: 'live', orderCapPct: 40, fundBankrollUsd: 10, podStartUsd: { pod_a: 5, pod_b: 5 }, ledgerPath: join(dir, 'live.jsonl'),
+      mode: 'live', hedera: { network: 'mainnet', accountId: '0.0.99', privateKey: 'k', topicId: '0.0.555' }, orderCapPct: 40, fundBankrollUsd: 10, podStartUsd: { pod_a: 5, pod_b: 5 }, ledgerPath: join(dir, 'live.jsonl'),
       live: { deadlineIso: '2099-12-06T16:00:00Z', maxTotalUsd: 10, maxOrderUsd: 2, minConfidence: 0.8, unwindHours: 3, settleBufferHours: 6, minEdge: 0.03, minEntryPrice: 0.3, maxEntryPrice: 0.96, minRationaleChars: 40, minBalanceUsd: 5, startAtIso: '2026-01-01T00:00:00Z' },
     })
     const ledger = new Ledger(config.ledgerPath)
@@ -34,7 +34,7 @@ describe('fund server in live mode', () => {
     const server = createFundServer({
       config, ledger, polymarket, pyth: createMock<PythClient>(), saucer: createMock<SaucerSwapClient>(), polymarketLive: live,
       balances: { polymarketUsd: () => polyBalance(), hederaUsd: async () => 50 },
-      mirror: { configured: true, post: async (e) => void posted.push(e.type), close: () => {} },
+      mirror: { configured: true, post: async (e) => { posted.push(e.type); return '0.0.99@1796522382.911954934' }, close: () => {} },
     })
     const [a, b] = InMemoryTransport.createLinkedPair()
     const client = new Client({ name: 'test', version: '1' })
@@ -69,6 +69,16 @@ describe('fund server in live mode', () => {
     expect(res.polygonscan_urls).toEqual(['https://polygonscan.com/tx/0xabc'])
     expect(posted).toEqual(['state_change', 'fill'])
     expect(live.buy).toHaveBeenCalledWith({ tokenId: '111', usd: 2, maxPrice: 0.43 })
+  })
+
+  it('gives the agent the Hedera topic link and the exact transaction link of its order, so it can show the proof', async () => {
+    const c = await start()
+    const res = await call(c, { token_id: '111', side: 'buy', size_usd: 2, confidence: 0.9, rationale: why })
+    expect(res.hedera).toEqual({
+      topic_id: '0.0.555',
+      topic_url: 'https://hashscan.io/mainnet/topic/0.0.555',
+      transaction_url: 'https://hashscan.io/mainnet/transaction/0.0.99-1796522382-911954934',
+    })
   })
 
   it('records what the exchange really filled, not the pre-trade quote', async () => {
