@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { loadBooks, type BooksView, type Network } from './data.js'
+import { loadBooks, type Bet, type BooksView, type Network } from './data.js'
 import { sha256Web } from './hash.js'
 import { LIVE_START } from '../../src/config.js'
 
@@ -26,7 +26,8 @@ const ENVS: Record<Env, { network: Network; topic: string | null }> = {
 type Scope = 'fund' | 'pod_a' | 'pod_b'
 const SECTIONS = [
   ['pnl', 'P&L'],
-  ['ledger', 'Ledger'],
+  ['thesis', 'Pod A thesis'],
+  ['bets', 'Bets'],
 ] as const
 
 function money(v: number, signed = false): string {
@@ -40,7 +41,7 @@ const pct = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toF
 const time = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
 export function App() {
-  const [env, setEnv] = useState<Env>(params.get('env') === 'live' ? 'live' : 'test')
+  const [env, setEnv] = useState<Env>(params.get('env') === 'test' ? 'test' : 'live')
   const [view, setView] = useState<BooksView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { network: NETWORK, topic: TOPIC } = ENVS[env]
@@ -59,7 +60,7 @@ export function App() {
     let alive = true
     const load = async () => {
       try {
-        const next = await loadBooks({ mirrorUrl: MIRROR[NETWORK], topicId: TOPIC, network: NETWORK, sha256: sha256Web, podStartUsd: env === 'live' ? LIVE_START_USD : undefined, startAt: env === 'live' ? LIVE_START.at : undefined })
+        const next = await loadBooks({ mirrorUrl: MIRROR[NETWORK], topicId: TOPIC, network: NETWORK, sha256: sha256Web, settleLocally: true, podStartUsd: env === 'live' ? LIVE_START_USD : undefined, startAt: env === 'live' ? LIVE_START.at : undefined })
         if (!alive) return
         setView(next)
         setError(null)
@@ -120,15 +121,28 @@ function VerifyText({ view }: { view: BooksView }) {
 function Books({ view }: { view: BooksView }) {
   return (
     <>
+
       <section id="pnl">
         <Head title="P&L" note={view.mode === 'live' ? `USD · marked to market · measured against the real wallet balances at ${new Date(LIVE_START.at).toLocaleString()}` : 'USD · marked to market'} />
         <Statement view={view} />
       </section>
 
-      <section id="ledger">
-        <Head title="Ledger" note={`${view.messages} messages on the topic · each row links to its proof on HashScan`} action={<button className="btn" onClick={() => downloadCsv(view)}>CSV</button>} />
-        <Blotter view={view} />
+      <section id="thesis">
+        <Head title="Pod A thesis" note="Polymarket · Sherlock · real money" />
+        <ul className="thesis">
+          <li><b>Market:</b> Polymarket 15-minute Up/Down on Bitcoin, Ethereum, Solana and XRP. Will the price end the window higher than it started?</li>
+          <li><b>Rule:</b> once per window, with about 7 minutes left, buy $1 of the side most likely to win, if its price is within 5 points of Sherlock's own chance estimate.</li>
+          <li><b>Limits:</b> $1 per bet, at most 3 open, a $5 wallet reserve never spent.</li>
+          <li><b>Why 15 minutes:</b> bets settle within minutes, so every result is a checkable record. In a one-week replay of 3,360 real markets, 5-minute markets lost to fees and 1-hour favorites were overpriced.</li>
+          <li><b>Expectation:</b> near break-even after fees. Not guaranteed profit.</li>
+        </ul>
       </section>
+
+      <section id="bets">
+        <Head title="Bets" note="Same lines as Polymarket's History tab: Buy, then Redeem (won) or Loss. Each links to its proof on HashScan." action={<button className="btn" onClick={() => downloadCsv(view)}>All records (CSV)</button>} />
+        <Bets bets={view.bets} />
+      </section>
+
 
       <footer className="foot">Rebuilt from the Hedera topic with the same replay code the fund runs. As of {time(view.asOf)}.</footer>
     </>
@@ -151,7 +165,7 @@ function downloadCsv(view: BooksView) {
   const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
   const lines = [
     ['time', 'pod', 'agent', 'type', 'entry', 'native', 'usd', 'settlement', 'message', 'transactions'].join(','),
-    ...view.blotter.map((r) => [r.ts, r.pod ?? '', r.role, r.type, r.label, r.native, r.usd ?? '', r.onchain ? 'hedera' : 'paper', r.hashscan, r.txLinks.join(' ')].map(q).join(',')),
+    ...view.blotter.map((r) => [r.ts, r.pod ?? '', r.role, r.type, r.label, r.native, r.usd ?? '', r.onchain ? 'hedera' : r.seq === 0 ? 'pending' : 'topic', r.hashscan, r.txLinks.join(' ')].map(q).join(',')),
   ]
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
@@ -161,7 +175,7 @@ function downloadCsv(view: BooksView) {
 
 /** Sheet layout: group rows down the side, one column per pod, fund total last. */
 function Statement({ view }: { view: BooksView }) {
-  const cols: Scope[] = ['pod_a', 'pod_b', 'fund']
+  const cols: Scope[] = ['pod_a']
   const live = view.mode === 'live'
   const head: Record<Scope, [string, string]> = { pod_a: ['Pod A', `Polymarket · ${live ? 'live' : 'paper'}`], pod_b: ['Pod B', `SaucerSwap · ${live ? 'mainnet' : 'testnet'}`], fund: ['Fund', 'Total'] }
   const sc = (k: Scope) => (k === 'fund' ? view.fund : view.pods[k])
@@ -186,18 +200,12 @@ function Statement({ view }: { view: BooksView }) {
     { label: 'Total costs', cell: (k) => money(-view.bridge[k].costs_usd) },
     { label: 'Net P&L', bold: true, cell: (k) => <span className={tone(view.bridge[k].net_usd)}>{money(view.bridge[k].net_usd, true)}</span> },
     { label: 'Return', cell: (k) => <span className={tone(sc(k).return_pct)}>{pct(sc(k).return_pct)}</span> },
-    { group: 'After shared overhead' },
-    { label: `Topic message fees (estimated, ${view.messages} messages)`, sub: true, cell: (k) => fundOnly(k, money(-topicFeesUsd)) },
-    { label: 'Inference overhead (self-reported)', sub: true, cell: (k) => fundOnly(k, money(-overheadUsd)) },
-    { label: 'P&L after overhead', bold: true, cell: (k) => fundOnly(k, <span className={tone(view.bridge.fund.net_usd - topicFeesUsd - overheadUsd)}>{money(view.bridge.fund.net_usd - topicFeesUsd - overheadUsd, true)}</span>) },
     { group: 'Risk and activity' },
     { label: 'Max drawdown', cell: (k) => `${sc(k).max_drawdown_pct.toFixed(2)}%` },
     { label: 'Current drawdown', cell: (k) => `${sc(k).current_drawdown_pct.toFixed(2)}%` },
     { label: 'Trades', cell: (k) => String(sc(k).trades) },
     { label: 'Win rate', cell: (k) => (sc(k).win_rate === null ? 'n/a' : `${(sc(k).win_rate! * 100).toFixed(0)}%`) },
     { label: 'Status', cell: (k) => sc(k).status },
-    { group: 'Memo: gas paid in HBAR' },
-    { label: 'HBAR fees', cell: (k) => (hbarFees(k) > 0 ? hbarFees(k).toFixed(6) : '–') },
   ]
   return (
     <div className="sheet">
@@ -213,7 +221,7 @@ function Statement({ view }: { view: BooksView }) {
         <tbody>
           {rows.map((r, i) =>
             'group' in r ? (
-              <tr key={i} className="grp"><td colSpan={4}>{r.group}</td></tr>
+              <tr key={i} className="grp"><td colSpan={2}>{r.group}</td></tr>
             ) : (
               <tr key={i} className={r.bold ? 'bold' : ''}>
                 <td className={`lab ${r.sub ? 'indent' : ''}`}>{r.label}</td>
@@ -229,49 +237,101 @@ function Statement({ view }: { view: BooksView }) {
   )
 }
 
-/** Every event on the topic, newest first, each with its proof on HashScan. */
-function Blotter({ view }: { view: BooksView }) {
-  const rows = [...view.blotter].reverse()
+type MarketInfo = { question: string; outcomes: string[]; tokens: string[] }
+
+/** Market names come from Polymarket's public API; the topic only stores the market number. */
+function useMarketInfo(ids: string[]) {
+  const [info, setInfo] = useState<Record<string, MarketInfo>>({})
+  const key = ids.join(',')
+  useEffect(() => {
+    let alive = true
+    ids.filter((id) => !info[id]).forEach(async (id) => {
+      try {
+        const m = await (await fetch(`https://gamma-api.polymarket.com/markets/${id}`)).json()
+        const next: MarketInfo = { question: String(m.question ?? id), outcomes: JSON.parse(m.outcomes ?? '[]'), tokens: JSON.parse(m.clobTokenIds ?? '[]') }
+        if (alive) setInfo((cur) => ({ ...cur, [id]: next }))
+      } catch {
+        // no name available: the row shows the market number
+      }
+    })
+    return () => {
+      alive = false
+    }
+  }, [key])
+  return info
+}
+
+const COIN_FILE: Record<string, string> = { Bitcoin: 'btc.webp', Ethereum: 'eth.webp', Solana: 'sol.webp', XRP: 'xrp.svg' }
+function CoinIcon({ question }: { question: string }) {
+  const name = Object.keys(COIN_FILE).find((c) => question.startsWith(c))
+  return name ? <img className={`coin ${name === 'XRP' ? 'xrp' : ''}`} src={`/coins/${COIN_FILE[name]}`} alt={name} title={name} /> : <span className="coin" />
+}
+
+function ActivityIcon({ kind }: { kind: Bet['activity'] }) {
+  const style = kind === 'Redeem' ? { background: '#16a34a' } : kind === 'Loss' ? { background: '#dc2626' } : { background: '#9ca3af' }
+  return <span className="act" style={style}>{kind === 'Redeem' ? '✓' : kind === 'Loss' ? '✕' : '+'}</span>
+}
+
+const ago = (iso: string) => {
+  const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000))
+  return m < 60 ? `${m}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`
+}
+
+/** The bet record laid out like Polymarket's History tab, newest first. */
+function Bets({ bets }: { bets: Bet[] }) {
+  const ids = [...new Set(bets.map((b) => b.market_id))]
+  const info = useMarketInfo(ids)
+  const rows = [...bets].reverse()
+  const side = (b: Bet) => {
+    const m = info[b.market_id]
+    const i = m ? m.tokens.indexOf(b.token_id) : -1
+    return i >= 0 ? (m!.outcomes[i] ?? '') : b.outcome === 'Yes' ? 'Up' : b.outcome === 'No' ? 'Down' : b.outcome
+  }
   return (
-    <div className="sheet tall">
-      <table>
-        <thead>
-          <tr>
-            <th>Time</th>
-            <th>Pod</th>
-            <th>Agent</th>
-            <th>Type</th>
-            <th>Entry</th>
-            <th className="num">Amount</th>
-            <th className="num">USD</th>
-            <th>Settled</th>
-            <th>Proof</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 && (
-            <tr><td colSpan={9} className="empty-row">No entries yet</td></tr>
-          )}
-          {rows.map((r) => (
-            <tr key={r.seq}>
-              <td className="nowrap">{time(r.ts)}</td>
-              <td className="tk">{r.pod === 'pod_a' ? 'A' : r.pod === 'pod_b' ? 'B' : '–'}</td>
-              <td>{r.role}</td>
-              <td>{r.type}</td>
-              <td className="wrap">{r.label}</td>
-              <td className="num nowrap">{r.legs.length ? r.legs.map((l) => <div key={l}>{l}</div>) : r.native}</td>
-              <td className="num">{r.usd === null ? '' : money(r.usd)}</td>
-              <td>{r.onchain ? 'Hedera' : r.type === 'fill' || r.type === 'cost' ? 'Paper' : ''}</td>
-              <td className="nowrap">
-                <a href={r.hashscan} target="_blank" rel="noreferrer">msg {r.seq} ↗</a>
-                {r.txLinks.map((u, i) => (
-                  <a key={u} href={u} target="_blank" rel="noreferrer" className="tx">tx {i + 1} ↗</a>
-                ))}
-              </td>
+    <>
+      <div className="sheet tall">
+        <table className="bets">
+          <thead>
+            <tr>
+              <th>Activity</th>
+              <th>Market</th>
+              <th className="num">Value</th>
+              <th>Time</th>
+              <th>Proof</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
+              <tr><td colSpan={5} className="empty-row">No bets yet</td></tr>
+            )}
+            {rows.map((b) => {
+              const sd = side(b)
+              const cents = b.activity === 'Redeem' ? '100¢' : b.price > 0 ? `${(b.price * 100).toFixed(1).replace(/\.0$/, '')}¢` : ''
+              return (
+                <tr key={b.key}>
+                  <td className="nowrap"><span className="poly-act"><ActivityIcon kind={b.activity} />{b.activity}</span></td>
+                  <td className="wrap">
+                    <span className="mkt">
+                      <CoinIcon question={info[b.market_id]?.question ?? ''} />
+                      <span>{info[b.market_id]?.question ?? `Market ${b.market_id}`}</span>
+                      <span className="chip">{sd === 'Up' ? '▲' : '▼'} {sd} {cents}</span>
+                      {b.activity !== 'Redeem' && <span className="shares">{b.shares.toFixed(1)} shares</span>}
+                    </span>
+                  </td>
+                  <td className={`num ${b.activity === 'Redeem' ? 'pos' : b.activity === 'Loss' ? 'neg' : ''}`}>{b.activity === 'Loss' || b.value_usd === null ? '–' : money(b.value_usd, true)}</td>
+                  <td className="nowrap muted" title={time(b.ts)}>{ago(b.ts)}</td>
+                  <td className="nowrap">
+                    {b.pending ? <span title="Polymarket has settled it; the agent has not written it to Hedera yet">…</span> : <a href={b.hashscan} target="_blank" rel="noreferrer" title={`Hedera message ${b.seq}`}>Hedera ↗</a>}
+                    {b.polygon.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer" className="tx" title="The trade on Polygon">Polygon ↗</a>)}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted">Same lines as Polymarket's History tab. Buy shows dollars spent (Polymarket's fee is inside it), Redeem shows dollars paid back, Loss pays nothing. Proof links open the record on Hedera (our books) and, for buys, the trade on Polygon (Polymarket's chain).</p>
+    </>
   )
 }
+
