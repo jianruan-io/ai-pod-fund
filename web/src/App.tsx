@@ -139,6 +139,11 @@ function Books({ view }: { view: BooksView }) {
         </ul>
       </section>
 
+      <section id="podb">
+        <Head title="Pod B: liquidity" note="SaucerSwap USDC/HBAR pool · Mike · Hedera mainnet · real money" />
+        <PodB view={view} />
+      </section>
+
       <section id="bets">
         <Head title="Bets" note="Same lines as Polymarket's History tab: Buy, then Redeem (won) or Loss. Each links to its proof on HashScan." action={<button className="btn" onClick={() => downloadCsv(view)}>All records (CSV)</button>} />
         <Bets bets={view.bets} />
@@ -176,7 +181,7 @@ function downloadCsv(view: BooksView) {
 
 /** Sheet layout: group rows down the side, one column per pod, fund total last. */
 function Statement({ view }: { view: BooksView }) {
-  const cols: Scope[] = ['pod_a']
+  const cols: Scope[] = ['pod_a', 'pod_b']
   const live = view.mode === 'live'
   const head: Record<Scope, [string, string]> = { pod_a: ['Pod A', `Polymarket · ${live ? 'live' : 'paper'}`], pod_b: ['Pod B', `SaucerSwap · ${live ? 'mainnet' : 'testnet'}`], fund: ['Fund', 'Total'] }
   const sc = (k: Scope) => (k === 'fund' ? view.fund : view.pods[k])
@@ -279,6 +284,43 @@ const ago = (iso: string) => {
 }
 
 /** The bet record laid out like Polymarket's History tab, newest first. */
+/** Pod B's real actions on Hedera: every pool add or remove and its cost, straight from the topic. */
+function PodB({ view }: { view: BooksView }) {
+  const rows = view.blotter.filter((r) => r.pod === 'pod_b' && (r.type === 'fill' || r.type === 'cost')).slice().sort((a, b) => a.seq - b.seq)
+  const b = view.pods.pod_b
+  return (
+    <>
+      <ul className="thesis">
+        <li><b>What Mike does:</b> puts a small amount into SaucerSwap's USDC/HBAR pool and earns a share of the swap fees. He decides, the fund checks the limits, and the result is written to Hedera.</li>
+        <li><b>Limits:</b> $1 per add, a $5 wallet reserve never spent, and the position is closed before the deadline. At this size the fees will not beat the network fees, so this pod is here to prove a real on-chain decision and action, not to profit.</li>
+        <li><b>Now:</b> NAV {money(b.equity_usd)} against {money(b.allocation_usd)} at the start ({money(view.bridge.pod_b.net_usd, true)} net, almost all network fees).</li>
+      </ul>
+      <div className="sheet">
+        <table className="bets">
+          <thead>
+            <tr><th>Action</th><th>Moved</th><th className="num">USD</th><th>Time</th><th>Proof</th></tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && <tr><td colSpan={5} className="empty-row">No liquidity action yet</td></tr>}
+            {rows.map((r) => (
+              <tr key={`${r.seq}-${r.label}`}>
+                <td className="wrap">{r.type === 'cost' ? 'Network fee (gas)' : r.label}</td>
+                <td className="wrap">{r.legs.length ? r.legs.join(', ') : r.native}</td>
+                <td className={`num ${r.type === 'cost' ? 'neg' : ''}`}>{r.usd === null ? '–' : money(r.type === 'cost' ? -Math.abs(r.usd) : r.usd, r.type === 'cost')}</td>
+                <td className="nowrap muted" title={time(r.ts)}>{ago(r.ts)}</td>
+                <td className="nowrap">
+                  <a href={r.hashscan} target="_blank" rel="noreferrer">Hedera ↗</a>
+                  {r.txLinks.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" className="tx">Tx {i + 1} ↗</a>)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )
+}
+
 function Bets({ bets }: { bets: Bet[] }) {
   const ids = [...new Set(bets.map((b) => b.market_id))]
   const info = useMarketInfo(ids)
