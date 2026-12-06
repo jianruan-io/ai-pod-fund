@@ -207,7 +207,15 @@ export function createFundServer(deps: ServerDeps): Server {
     return `https://hashscan.io/${network}/transaction/${account}-${(ts ?? '').replace('.', '-')}`
   }
 
-  async function settleOpenPositions(): Promise<void> {
+  // Two tool calls at once must not both settle the same bet: run one settlement pass at a time.
+  let settling: Promise<void> = Promise.resolve()
+  function settleOpenPositions(): Promise<void> {
+    const run = settling.then(settleOnce, settleOnce)
+    settling = run.catch(() => undefined)
+    return run
+  }
+
+  async function settleOnce(): Promise<void> {
     const books = replay(bookEvents(), config)
     const cache = new Map<string, Awaited<ReturnType<PolymarketClient['getSettlement']>>>()
     let settledAny = false

@@ -62,8 +62,12 @@ export function replay(events: LedgerEvent[], config: Config): Books {
   const lpRealized = new Map<string, number>()
   const books: Books = { pods: { pod_a: fresh('pod_a'), pod_b: fresh('pod_b') }, fundHalted: false, overheadUsd: 0 }
 
-  const snapshot = (pod: PodBooks, equity: unknown) => {
-    if (typeof equity !== 'number') return
+  const snapshot = (pod: PodBooks, reported: unknown) => {
+    if (typeof reported !== 'number') return
+    // A pod holding only prediction shares can never be worth more than its cash plus $1 per share. An equity above that came from a bad
+    // earlier calculation (for example a settlement counted twice), so it must not set the peak that drawdown halts are measured from.
+    const ceiling = pod.lp.length === 0 ? pod.cashUsd + pod.positions.reduce((sum, p) => sum + p.shares, 0) : Infinity
+    const equity = Math.min(reported, ceiling)
     pod.peakEquityUsd = Math.max(pod.peakEquityUsd, equity)
     const dd = pod.peakEquityUsd > 0 ? ((pod.peakEquityUsd - equity) / pod.peakEquityUsd) * 100 : 0
     pod.maxDrawdownPct = Math.max(pod.maxDrawdownPct, dd)
@@ -146,8 +150,9 @@ export function replay(events: LedgerEvent[], config: Config): Books {
       } else if (d.kind === 'settlement') {
         const idx = pod.positions.findIndex((p) => p.token_id === d.token_id)
         const pos = pod.positions[idx]
-        pod.cashUsd += d.payout_usd
+        // A settlement pays only an open position. Two agents can both write the same settlement; the second one is ignored, so cash is never paid twice.
         if (pos) {
+          pod.cashUsd += d.payout_usd
           pod.closed.push({ token_id: pos.token_id, realizedPnlUsd: pos.realizedUsd + d.payout_usd - pos.shares * pos.avgPrice })
           pod.positions.splice(idx, 1)
         }
