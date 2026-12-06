@@ -40,6 +40,7 @@ Rules:
 **My pick:** DOWN
 **Order details:** Bought 1.6 shares at 0.61 each, $1.00 in total
 **Why I chose it:** One or two plain sentences.
+**Price source:** Copy the tool's `source` words: "Chainlink" (the price Polymarket settles on) or "Coinbase (Chainlink not available)".
 **Who decided:** Me (my own check passed), or: The operator told me to place this trade.
 **Current balance:** $12.97 cash, 1 open position
 **Link to the transaction:** [link]
@@ -55,6 +56,7 @@ Rules:
 **What I looked at:** 2 short crypto markets and 0 other markets
 **Closest market:** Ethereum Up or Down, 2:15-2:30 PM ET. UP 0.175, DOWN 0.825. I looked at DOWN.
 **Why I am not buying:** Ethereum DOWN costs 0.90 per share, so it has to win more than 93% of the time to pay off, and I cannot show that.
+**Price source:** Chainlink (the price Polymarket settles on), or Coinbase if the tool says Chainlink was not available.
 **Current balance:** $13.97 cash, no open positions
 **What I learned:** One plain sentence from your latest finished trade.
 **What's next:** I will look at the markets again next cycle.
