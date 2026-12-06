@@ -137,6 +137,12 @@ describe('ledger', () => {
       expect(books.pods.pod_a.closed).toHaveLength(1)
     })
 
+    it('does not let an impossible reported equity set the peak', () => {
+      const buy = buildEvent({ type: 'fill', data: { kind: 'prediction_trade', side: 'buy', token_id: 'T2', market_id: 'M2', question: 'Q2?', outcome: 'Yes', price: 0.5, shares: 100, cost_usd: 50, equity_usd: 5000 } })
+      const books = replay([buy], cfg)
+      expect(books.pods.pod_a.peakEquityUsd).toBeCloseTo(1050, 6)
+    })
+
     it('lowers cash by a cost and totals costs', () => {
       const books = replay([buildEvent({ type: 'cost', data: { kind: 'fee', amount_usd: 0.1, equity_usd: 999.9 } })], cfg)
       expect(books.pods.pod_a.cashUsd).toBeCloseTo(999.9, 6)
@@ -153,12 +159,12 @@ describe('ledger', () => {
     it('tracks the peak from equity snapshots', () => {
       const books = replay(
         [
-          buildEvent({ type: 'fill', data: { kind: 'prediction_trade', side: 'buy', token_id: 'T1', market_id: 'M1', question: 'Q?', outcome: 'Yes', price: 0.4, shares: 125, cost_usd: 50, equity_usd: 1100 } }),
+          buildEvent({ type: 'fill', data: { kind: 'prediction_trade', side: 'buy', token_id: 'T1', market_id: 'M1', question: 'Q?', outcome: 'Yes', price: 0.4, shares: 125, cost_usd: 50, equity_usd: 1070 } }),
           buildEvent({ type: 'cost', data: { kind: 'fee', amount_usd: 1, equity_usd: 1050 } }),
         ],
         cfg,
       )
-      expect(books.pods.pod_a.peakEquityUsd).toBe(1100)
+      expect(books.pods.pod_a.peakEquityUsd).toBe(1070)
     })
 
     it('sets and clears a pod halt, resetting the peak on clear', () => {
