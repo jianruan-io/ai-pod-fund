@@ -10,13 +10,13 @@ const base: LiveOrder = {
 describe('operator-directed orders', () => {
   const note = 'Operator: place one $1 trade now so we have a real order on chain.'
   const on = { ...live, operatorDemo: true }
-  const noEdge = { ...base, confidence: undefined, entryPrice: 0.5, operatorNote: note }
+  const noEdge = { ...base, confidence: 0.92, entryPrice: 0.85, operatorNote: note }
   it('are refused while the switch is off', () => {
     const r = checkLiveGate(noEdge, live)
     expect(r.ok).toBe(false)
     expect((r as { reason: string }).reason).toMatch(/switched off/)
   })
-  it('skip only the confidence, edge and price-range rules when the switch is on', () => {
+  it('skip the minimum-confidence and heavy-favorite rules when the switch is on, but not the edge or the late-favorite band', () => {
     expect(checkLiveGate(noEdge, on)).toEqual({ ok: true })
   })
   it('still obey the order cap, the total cap, the deadline and one position per outcome', () => {
@@ -29,6 +29,13 @@ describe('operator-directed orders', () => {
     expect(checkLiveGate({ ...noEdge, operatorNote: 'ok go' }, on).ok).toBe(false)
     expect(checkLiveGate({ ...noEdge, entryPrice: 0.01 }, on).ok).toBe(false)
     expect(checkLiveGate({ ...noEdge, entryPrice: 0.99 }, on).ok).toBe(false)
+  })
+  it('only buy strong favorites priced 0.80 to 0.90, and only with a chance 3 points above the price', () => {
+    expect(checkLiveGate({ ...noEdge, entryPrice: 0.5, confidence: 0.9 }, on).ok).toBe(false)
+    expect(checkLiveGate({ ...noEdge, entryPrice: 0.93, confidence: 0.97 }, on).ok).toBe(false)
+    expect(checkLiveGate({ ...noEdge, entryPrice: 0.85, confidence: 0.86 }, on)).toMatchObject({ ok: false, reason: expect.stringMatching(/no edge/) })
+    expect(checkLiveGate({ ...noEdge, entryPrice: 0.85, confidence: undefined }, on).ok).toBe(false)
+    expect(checkLiveGate({ ...noEdge, entryPrice: 0.85, confidence: 0.9 }, on)).toEqual({ ok: true })
   })
 })
 
