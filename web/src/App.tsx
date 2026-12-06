@@ -261,8 +261,8 @@ function useMarketInfo(ids: string[]) {
 const COINS: Record<string, { bg: string; fg: string; glyph: string }> = {
   Bitcoin: { bg: '#f7931a', fg: '#fff', glyph: '₿' },
   Ethereum: { bg: '#627eea', fg: '#fff', glyph: 'Ξ' },
-  Solana: { bg: '#14f195', fg: '#111', glyph: 'S' },
-  XRP: { bg: '#23292f', fg: '#fff', glyph: 'X' },
+  Solana: { bg: '#000', fg: '#14f195', glyph: '≡' },
+  XRP: { bg: '#23292f', fg: '#fff', glyph: '✕' },
 }
 function CoinIcon({ question }: { question: string }) {
   const name = Object.keys(COINS).find((c) => question.startsWith(c))
@@ -270,7 +270,17 @@ function CoinIcon({ question }: { question: string }) {
   return <span className="coin" style={{ background: c.bg, color: c.fg }} title={name ?? ''}>{c.glyph}</span>
 }
 
-/** The bet record in Polymarket's own shape, newest first. */
+function ActivityIcon({ kind }: { kind: Bet['activity'] }) {
+  const style = kind === 'Redeem' ? { background: '#16a34a' } : kind === 'Loss' ? { background: '#dc2626' } : { background: '#9ca3af' }
+  return <span className="act" style={style}>{kind === 'Redeem' ? '✓' : kind === 'Loss' ? '✕' : '+'}</span>
+}
+
+const ago = (iso: string) => {
+  const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000))
+  return m < 60 ? `${m}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`
+}
+
+/** The bet record laid out like Polymarket's History tab, newest first. */
 function Bets({ bets }: { bets: Bet[] }) {
   const ids = [...new Set(bets.map((b) => b.market_id))]
   const info = useMarketInfo(ids)
@@ -282,45 +292,39 @@ function Bets({ bets }: { bets: Bet[] }) {
   }
   return (
     <>
-      <div className="sheet tall">
-        <table>
-          <thead>
-            <tr>
-              <th>Activity</th>
-              <th>Market</th>
-              <th className="num">Value</th>
-              <th>Time</th>
-              <th>Proof</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 && (
-              <tr><td colSpan={5} className="empty-row">No bets yet</td></tr>
-            )}
-            {rows.map((b) => (
-              <tr key={b.key}>
-                <td className={b.activity === 'Loss' ? 'neg' : b.activity === 'Redeem' ? 'pos' : ''}><b>{b.activity}</b></td>
-                <td className="wrap">
-                  <div className="mkt"><CoinIcon question={info[b.market_id]?.question ?? ''} /><span>{info[b.market_id]?.question ?? `Market ${b.market_id}`}</span></div>
-                  <div className="muted">
-                    {side(b)} {b.price > 0 ? `${(b.price * 100).toFixed(1)}¢` : ''} · {b.shares.toFixed(2)} shares
-                    {b.activity === 'Buy' && b.fee_usd > 0 ? ` · fee ≈ $${b.fee_usd.toFixed(3)}` : ''}
-                  </div>
-                </td>
-                <td className={`num ${b.activity === 'Redeem' ? 'pos' : b.activity === 'Loss' ? 'neg' : ''}`}>{b.activity === 'Loss' ? money(0) : b.value_usd === null ? '–' : money(b.value_usd, true)}</td>
-                <td className="nowrap">{time(b.ts)}</td>
-                <td className="nowrap">
-                  {b.pending ? <span className="muted">waiting for the agent to write it</span> : <a href={b.hashscan} target="_blank" rel="noreferrer">msg {b.seq} ↗</a>}
-                  {b.txLinks.map((u, i) => (
-                    <a key={u} href={u} target="_blank" rel="noreferrer" className="tx">tx {i + 1} ↗</a>
-                  ))}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="poly">
+        <div className="poly-head">
+          <span>Activity</span>
+          <span>Market</span>
+          <span className="r">Value</span>
+          <span>Time</span>
+          <span />
+        </div>
+        {rows.length === 0 && <div className="poly-empty">No bets yet</div>}
+        {rows.map((b, i) => {
+          const sd = side(b)
+          const chip = sd === 'Up' ? 'up' : 'down'
+          const cents = b.activity === 'Redeem' ? '100¢' : b.price > 0 ? `${(b.price * 100).toFixed(1).replace(/\.0$/, '')}¢` : ''
+          return (
+            <div key={b.key} className={`poly-row ${i % 2 === 0 ? 'shade' : ''}`}>
+              <span className="poly-act"><ActivityIcon kind={b.activity} />{b.activity}</span>
+              <span className="poly-mkt">
+                <CoinIcon question={info[b.market_id]?.question ?? ''} />
+                <span>
+                  <div className="poly-q">{info[b.market_id]?.question ?? `Market ${b.market_id}`}</div>
+                  <div><span className={`chip ${chip}`}>{sd} {cents}</span>{b.activity !== 'Redeem' && <span className="shares"> {b.shares.toFixed(1)} shares</span>}</div>
+                </span>
+              </span>
+              <span className={`r ${b.activity === 'Redeem' ? 'pos' : ''}`}>{b.activity === 'Loss' ? '–' : b.value_usd === null ? '–' : money(b.value_usd, true)}</span>
+              <span className="poly-time" title={time(b.ts)}>{ago(b.ts)}</span>
+              <span className="poly-proof">
+                {b.pending ? <span title="Polymarket has settled it; the agent has not written it to Hedera yet">…</span> : <a href={b.hashscan} target="_blank" rel="noreferrer" title={`Hedera message ${b.seq}`}>↗</a>}
+              </span>
+            </div>
+          )
+        })}
       </div>
-      <p className="muted"><b>Value</b> is the money in or out, as on Polymarket. <b>Fee</b> is the small charge Polymarket takes when you buy straight away: about 1¢ per $1 on Bitcoin, under ½¢ on the others. Polymarket does not show it in its list, so we estimate it.</p>
+      <p className="muted">Same lines as Polymarket's History tab. Buy shows dollars spent (Polymarket's fee is inside it), Redeem shows dollars paid back, Loss pays nothing. ↗ opens the proof on Hedera.</p>
     </>
   )
 }
