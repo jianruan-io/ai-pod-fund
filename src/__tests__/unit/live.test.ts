@@ -41,6 +41,32 @@ describe('operator-directed orders', () => {
   })
 })
 
+describe('the last-look fallback', () => {
+  const note = 'Operator: place one $1 trade now so we have a real order on chain.'
+  const on = { ...live, operatorDemo: true }
+  const fb = { ...base, entryPrice: 0.66, confidence: 0.66, operatorNote: note, fallback: true, recentBuys: 0, secondsLeft: 300 }
+  it('lets one buy through with no edge when the pod has not bet in this window and it is the last look', () => {
+    expect(checkLiveGate(fb, on)).toEqual({ ok: true })
+    expect(checkLiveGate({ ...fb, entryPrice: 0.9, confidence: 0.9 }, on)).toEqual({ ok: true })
+  })
+  it('is refused after a bet in this window, before the last look, or in the final two minutes', () => {
+    expect(checkLiveGate({ ...fb, recentBuys: 1 }, on).ok).toBe(false)
+    expect(checkLiveGate({ ...fb, secondsLeft: 500 }, on).ok).toBe(false)
+    expect(checkLiveGate({ ...fb, secondsLeft: 60 }, on).ok).toBe(false)
+    expect(checkLiveGate({ ...fb, secondsLeft: undefined }, on).ok).toBe(false)
+  })
+  it('still needs a price of 0.60 to 0.90 and a chance at least equal to the price', () => {
+    expect(checkLiveGate({ ...fb, entryPrice: 0.55, confidence: 0.7 }, on).ok).toBe(false)
+    expect(checkLiveGate({ ...fb, entryPrice: 0.93, confidence: 0.97 }, on).ok).toBe(false)
+    expect(checkLiveGate({ ...fb, entryPrice: 0.7, confidence: 0.69 }, on).ok).toBe(false)
+    expect(checkLiveGate({ ...fb, confidence: undefined }, on).ok).toBe(false)
+  })
+  it('does not loosen an ordinary operator-directed buy', () => {
+    expect(checkLiveGate({ ...fb, fallback: false, entryPrice: 0.65, confidence: 0.9 }, on).ok).toBe(false)
+    expect(checkLiveGate({ ...fb, fallback: false, entryPrice: 0.75, confidence: 0.76 }, on).ok).toBe(false)
+  })
+})
+
 describe('live gate', () => {
   it('lets a confident, explained, small buy on a market that resolves in time', () => {
     expect(checkLiveGate(base, live)).toEqual({ ok: true })

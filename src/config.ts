@@ -95,6 +95,7 @@ export function loadConfig(env: Env): Config {
       operatorDemo: ['1', 'true'].includes((env.LIVE_OPERATOR_DEMO ?? '').toLowerCase()),
       operatorMinPrice: num(env, 'LIVE_OPERATOR_MIN_PRICE', 0.7),
       operatorMaxPrice: num(env, 'LIVE_OPERATOR_MAX_PRICE', 0.9),
+      fallbackMinPrice: num(env, 'LIVE_FALLBACK_MIN_PRICE', 0.6),
       startAtIso: env.LIVE_START_AT || LIVE_START.at,
     }
     if (role === 'sherlock') polymarketLive = { privateKey: env.POLYMARKET_PRIVATE_KEY as string, walletAddress: env.POLYMARKET_WALLET_ADDRESS as string }
