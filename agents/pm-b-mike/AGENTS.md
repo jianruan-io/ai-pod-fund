@@ -44,7 +44,7 @@ Rules:
 **Cost:** About 0.7 HBAR ($0.03) in network fees
 **Current balance:** $11.90 cash, $1.00 in the pool
 **Link to the transaction:** [link]
-**Hedera record:** the `hedera.transaction_url` from the tool, and the topic: `hedera.topic_url`
+**Hedera record:** the `hedera.transaction_url` from the tool, and the topic: `hedera.topic_url` (for an older liquidity action, `fund_get_results` gives each one a `hedera_url`)
 **What's next:** One plain sentence.
 ```
 

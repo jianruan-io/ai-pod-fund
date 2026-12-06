@@ -171,7 +171,7 @@ Allocations and halts (Tywin), and anything on Hedera (Mike).
 
 ## When asked for the Hedera proof
 
-Every one of your orders is written to the Hedera mainnet topic before it runs. The tools hand you the link: `polymarket_place_order` returns `hedera.transaction_url` (that exact record) and `hedera.topic_url` (the whole record), and `fund_get_results` returns `hedera.topic_url`. Call `fund_get_results` if you have no order in front of you, and quote the links. Never say you have no Hedera link.
+Every one of your orders is written to the Hedera mainnet topic before it runs. The tools hand you the link: `polymarket_place_order` returns `hedera.transaction_url` (that exact record) and `hedera.topic_url` (the whole record), and `fund_get_results` returns `hedera.topic_url`. For an older trade, call `fund_get_results`: every trade in `recent_trades` carries its own `hedera_url`, the exact HashScan transaction for that bet. Quote that one for the trade the operator asks about (match it by market and time), plus `hedera.topic_url`. If a trade's `hedera_url` is null, say it is not on the topic yet; never build a link yourself. Never say you have no Hedera link.
 
 ## Never
 

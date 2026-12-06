@@ -6,6 +6,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { loadConfig, ConfigError, type Config } from './config.js'
 import { ToolError } from './errors.js'
 import { createHcsMirror, type HcsMirror } from './hcs.js'
+import { fetchTopicMessages } from './core/mirror.js'
 import { Ledger, replay } from './ledger.js'
 import { assertDepth, feeUsd, quoteOrder } from './paper-broker.js'
 import { PolymarketClient } from './venues/polymarket.js'
@@ -142,6 +143,32 @@ export function createFundServer(deps: ServerDeps): Server {
     const tx = event ? hederaTx.get(event.id) : undefined
     const txUrl = tx ? `https://hashscan.io/${net}/transaction/${tx.replace('@', '-').replace(/\.(\d+)$/, '-$1')}` : undefined
     return { topic_id: topic, topic_url: `https://hashscan.io/${net}/topic/${topic}`, ...(txUrl ? { transaction_url: txUrl } : {}) }
+  }
+  /** The exact HashScan link for each past event, read from the topic on the mirror node (the same way the P&L page does). */
+  const hederaLinksFor = async (refs: string[]): Promise<Map<string, string>> => {
+    const out = new Map<string, string>()
+    const topic = config.hedera?.topicId
+    if (!topic || refs.length === 0) return out
+    const net = config.hedera?.network === 'mainnet' ? 'mainnet' : 'testnet'
+    const want = new Set(refs)
+    try {
+      for (const m of await fetchTopicMessages(config.mirrorUrl, topic)) {
+        try {
+          const id = (JSON.parse(m.text) as { id?: unknown }).id
+          if (typeof id === 'string' && want.has(id)) out.set(id, `https://hashscan.io/${net}/transaction/${m.consensus_timestamp}`)
+        } catch {
+          // not an event of ours
+        }
+      }
+    } catch {
+      // mirror node down: fall back to the transactions this process posted
+    }
+    for (const r of refs) {
+      if (out.has(r)) continue
+      const tx = hederaTx.get(r)
+      if (tx) out.set(r, `https://hashscan.io/${net}/transaction/${tx.replace('@', '-').replace(/\.(\d+)$/, '-$1')}`)
+    }
+    return out
   }
   const record = (e: Omit<NewEvent, 'role' | 'mode'>): Promise<LedgerEvent> => {
     const run = chainQueue.then(async () => {
@@ -516,7 +543,14 @@ export function createFundServer(deps: ServerDeps): Server {
         const pods: Pod[] = input.pod ? [input.pod] : role === 'tywin' ? ['pod_a', 'pod_b'] : [ownPod(role) as Pod]
         for (const p of pods) if (!canSeePod(role, p)) return deny(name, `${role} may not see ${p}`)
         const events = bookEvents()
-        return ok({ hedera: hederaRef(), pods: pods.map((p) => buildResults(events, p, input.limit ?? 10)) })
+        const results = pods.map((p) => buildResults(events, p, input.limit ?? 10))
+        const links = await hederaLinksFor(results.flatMap((r) => [...r.recent_trades.map((t) => t.ref), ...r.liquidity.recent.map((l) => l.ref)]))
+        const withLink = <T extends { ref: string }>(x: T) => ({ ...x, hedera_url: links.get(x.ref) ?? null })
+        return ok({
+          hedera: hederaRef(),
+          note: 'hedera_url on each trade is its exact HashScan transaction; null means it was not found on the topic yet. Quote it as given, never build a link yourself.',
+          pods: results.map((r) => ({ ...r, recent_trades: r.recent_trades.map(withLink), liquidity: { ...r.liquidity, recent: r.liquidity.recent.map(withLink) } })),
+        })
       }
 
       case 'fund_record_reflection': {

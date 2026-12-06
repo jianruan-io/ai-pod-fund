@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { createMock, type DeepMocked } from '@golevelup/ts-vitest'
 import { appendFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -79,6 +79,20 @@ describe('fund server in live mode', () => {
       topic_url: 'https://hashscan.io/mainnet/topic/0.0.555',
       transaction_url: 'https://hashscan.io/mainnet/transaction/0.0.99-1796522382-911954934',
     })
+  })
+
+  it('gives each past trade its own exact Hedera link, read from the topic, so the agent can cite an older bet', async () => {
+    const c = await start()
+    await call(c, { token_id: '111', side: 'buy', size_usd: 2, confidence: 0.9, rationale: why })
+    const fill = new Ledger(join(dir, 'live.jsonl')).readAll().find((e) => e.type === 'fill')!
+    const body = { messages: [{ message: Buffer.from(JSON.stringify(fill)).toString('base64'), sequence_number: 7, consensus_timestamp: '1796510209.680414296' }], links: { next: null } }
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(body)))
+    try {
+      const res = JSON.parse(((await c.callTool({ name: 'fund_get_results', arguments: {} })) as any).content[0].text) as Record<string, any>
+      expect(res.pods[0].recent_trades[0].hedera_url).toBe('https://hashscan.io/mainnet/transaction/1796510209.680414296')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('records what the exchange really filled, not the pre-trade quote', async () => {
