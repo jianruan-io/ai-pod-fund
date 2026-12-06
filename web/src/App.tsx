@@ -40,7 +40,7 @@ const pct = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toF
 const time = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
 export function App() {
-  const [env, setEnv] = useState<Env>(params.get('env') === 'live' ? 'live' : 'test')
+  const [env, setEnv] = useState<Env>(params.get('env') === 'test' ? 'test' : 'live')
   const [view, setView] = useState<BooksView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { network: NETWORK, topic: TOPIC } = ENVS[env]
