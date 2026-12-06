@@ -107,3 +107,8 @@ section { margin-bottom: 30px; scroll-margin-top: 72px; }
 }
 
 .muted { color: var(--muted, #6b7280); font-size: 0.85em; }
+
+.thesis { max-width: 760px; line-height: 1.55; }
+.thesis p { margin: 0 0 10px; }
+.mkt { display: flex; align-items: center; gap: 8px; }
+.coin { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; font-size: 13px; font-weight: 700; flex: none; }

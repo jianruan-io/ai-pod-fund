@@ -25,6 +25,7 @@ const ENVS: Record<Env, { network: Network; topic: string | null }> = {
 
 type Scope = 'fund' | 'pod_a' | 'pod_b'
 const SECTIONS = [
+  ['thesis', 'Thesis'],
   ['pnl', 'P&L'],
   ['bets', 'Bets'],
 ] as const
@@ -120,6 +121,15 @@ function VerifyText({ view }: { view: BooksView }) {
 function Books({ view }: { view: BooksView }) {
   return (
     <>
+      <section id="thesis">
+        <Head title="Pod A thesis" note="Polymarket · Sherlock · real money" />
+        <div className="thesis">
+          <p><b>What it trades:</b> Polymarket's <b>15-minute Up/Down</b> markets on Bitcoin, Ethereum, Solana and XRP. Each one asks: will the price be higher at the end of this 15-minute window than at the start?</p>
+          <p><b>The rule:</b> once per window, with about 7 minutes left, Sherlock compares his own price model with the market's price and buys <b>$1</b> of the side most likely to win, as long as the price is no more than 5 points above his chance. At most 3 bets open, and a $5 reserve is never spent.</p>
+          <p><b>Why 15 minutes:</b> a bet settles within minutes, so every result is a real, checkable track record. In a one-week replay of 3,360 real markets, 5-minute markets lost to fees and 1-hour favorites were overpriced. Expect results near break-even after fees, not guaranteed profit.</p>
+        </div>
+      </section>
+
       <section id="pnl">
         <Head title="P&L" note={view.mode === 'live' ? `USD · marked to market · measured against the real wallet balances at ${new Date(LIVE_START.at).toLocaleString()}` : 'USD · marked to market'} />
         <Statement view={view} />
@@ -248,6 +258,18 @@ function useMarketInfo(ids: string[]) {
   return info
 }
 
+const COINS: Record<string, { bg: string; fg: string; glyph: string }> = {
+  Bitcoin: { bg: '#f7931a', fg: '#fff', glyph: '₿' },
+  Ethereum: { bg: '#627eea', fg: '#fff', glyph: 'Ξ' },
+  Solana: { bg: '#14f195', fg: '#111', glyph: 'S' },
+  XRP: { bg: '#23292f', fg: '#fff', glyph: 'X' },
+}
+function CoinIcon({ question }: { question: string }) {
+  const name = Object.keys(COINS).find((c) => question.startsWith(c))
+  const c = name ? COINS[name]! : { bg: '#9ca3af', fg: '#fff', glyph: '?' }
+  return <span className="coin" style={{ background: c.bg, color: c.fg }} title={name ?? ''}>{c.glyph}</span>
+}
+
 /** The bet record in Polymarket's own shape, newest first. */
 function Bets({ bets }: { bets: Bet[] }) {
   const ids = [...new Set(bets.map((b) => b.market_id))]
@@ -277,15 +299,15 @@ function Bets({ bets }: { bets: Bet[] }) {
             )}
             {rows.map((b) => (
               <tr key={b.key}>
-                <td className={b.activity === 'Loss' ? 'neg' : b.activity === 'Redeem' ? 'pos' : ''}>{b.activity}</td>
+                <td className={b.activity === 'Loss' ? 'neg' : b.activity === 'Redeem' ? 'pos' : ''}><b>{b.activity}</b></td>
                 <td className="wrap">
-                  <div>{info[b.market_id]?.question ?? `Market ${b.market_id}`}</div>
+                  <div className="mkt"><CoinIcon question={info[b.market_id]?.question ?? ''} /><span>{info[b.market_id]?.question ?? `Market ${b.market_id}`}</span></div>
                   <div className="muted">
                     {side(b)} {b.price > 0 ? `${(b.price * 100).toFixed(1)}¢` : ''} · {b.shares.toFixed(2)} shares
                     {b.activity === 'Buy' && b.fee_usd > 0 ? ` · fee ≈ $${b.fee_usd.toFixed(3)}` : ''}
                   </div>
                 </td>
-                <td className="num">{b.value_usd === null ? '–' : money(b.value_usd, true)}</td>
+                <td className={`num ${b.activity === 'Redeem' ? 'pos' : b.activity === 'Loss' ? 'neg' : ''}`}>{b.activity === 'Loss' ? money(0) : b.value_usd === null ? '–' : money(b.value_usd, true)}</td>
                 <td className="nowrap">{time(b.ts)}</td>
                 <td className="nowrap">
                   {b.pending ? <span className="muted">waiting for the agent to write it</span> : <a href={b.hashscan} target="_blank" rel="noreferrer">msg {b.seq} ↗</a>}
