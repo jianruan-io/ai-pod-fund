@@ -304,7 +304,7 @@ function Statement({ view }: { view: BooksView }) {
         <tbody>
           {rows.map((r, i) =>
             'group' in r ? (
-              <tr key={i} className="grp"><td colSpan={2}>{r.group}</td></tr>
+              <tr key={i} className="grp"><td colSpan={cols.length + 1}>{r.group}</td></tr>
             ) : (
               <tr key={i} className={r.bold ? 'bold' : ''}>
                 <td className={`lab ${r.sub ? 'indent' : ''}`}>{r.label}</td>
