@@ -293,7 +293,7 @@ function Bets({ bets }: { bets: Bet[] }) {
                   <div>{info[b.market_id]?.question ?? `Market ${b.market_id}`}</div>
                   <div className="muted">
                     {side(b)} {b.price > 0 ? `${(b.price * 100).toFixed(1)}¢` : ''} · {b.shares.toFixed(2)} shares
-                    {b.activity === 'Buy' && b.fee_usd > 0 ? ` · est. fee $${b.fee_usd.toFixed(4)}` : ''}
+                    {b.activity === 'Buy' && b.fee_usd > 0 ? ` · fee ≈ $${b.fee_usd.toFixed(3)}` : ''}
                   </div>
                 </td>
                 <td className="num">{b.value_usd === null ? '–' : money(b.value_usd, true)}</td>
@@ -309,7 +309,7 @@ function Bets({ bets }: { bets: Bet[] }) {
           </tbody>
         </table>
       </div>
-      <p className="muted">Value is dollars in or out, as Polymarket shows it. A taker fee is what Polymarket charges for buying immediately at the market price: shares × a fee rate × price × (1 − price), about 1 cent per $1 on BTC markets and under half a cent on the others. It is estimated here, because Polymarket's History tab does not list it.</p>
+      <p className="muted"><b>Value</b> is the money in or out, as on Polymarket. <b>Fee</b> is the small charge Polymarket takes when you buy straight away: about 1¢ per $1 on Bitcoin, under ½¢ on the others. Polymarket does not show it in its list, so we estimate it.</p>
     </>
   )
 }
