@@ -162,7 +162,7 @@ function downloadCsv(view: BooksView) {
 
 /** Sheet layout: group rows down the side, one column per pod, fund total last. */
 function Statement({ view }: { view: BooksView }) {
-  const cols: Scope[] = ['pod_a', 'pod_b', 'fund']
+  const cols: Scope[] = ['pod_a']
   const live = view.mode === 'live'
   const head: Record<Scope, [string, string]> = { pod_a: ['Pod A', `Polymarket · ${live ? 'live' : 'paper'}`], pod_b: ['Pod B', `SaucerSwap · ${live ? 'mainnet' : 'testnet'}`], fund: ['Fund', 'Total'] }
   const sc = (k: Scope) => (k === 'fund' ? view.fund : view.pods[k])
@@ -187,18 +187,12 @@ function Statement({ view }: { view: BooksView }) {
     { label: 'Total costs', cell: (k) => money(-view.bridge[k].costs_usd) },
     { label: 'Net P&L', bold: true, cell: (k) => <span className={tone(view.bridge[k].net_usd)}>{money(view.bridge[k].net_usd, true)}</span> },
     { label: 'Return', cell: (k) => <span className={tone(sc(k).return_pct)}>{pct(sc(k).return_pct)}</span> },
-    { group: 'After shared overhead' },
-    { label: `Topic message fees (estimated, ${view.messages} messages)`, sub: true, cell: (k) => fundOnly(k, money(-topicFeesUsd)) },
-    { label: 'Inference overhead (self-reported)', sub: true, cell: (k) => fundOnly(k, money(-overheadUsd)) },
-    { label: 'P&L after overhead', bold: true, cell: (k) => fundOnly(k, <span className={tone(view.bridge.fund.net_usd - topicFeesUsd - overheadUsd)}>{money(view.bridge.fund.net_usd - topicFeesUsd - overheadUsd, true)}</span>) },
     { group: 'Risk and activity' },
     { label: 'Max drawdown', cell: (k) => `${sc(k).max_drawdown_pct.toFixed(2)}%` },
     { label: 'Current drawdown', cell: (k) => `${sc(k).current_drawdown_pct.toFixed(2)}%` },
     { label: 'Trades', cell: (k) => String(sc(k).trades) },
     { label: 'Win rate', cell: (k) => (sc(k).win_rate === null ? 'n/a' : `${(sc(k).win_rate! * 100).toFixed(0)}%`) },
     { label: 'Status', cell: (k) => sc(k).status },
-    { group: 'Memo: gas paid in HBAR' },
-    { label: 'HBAR fees', cell: (k) => (hbarFees(k) > 0 ? hbarFees(k).toFixed(6) : '–') },
   ]
   return (
     <div className="sheet">
@@ -214,7 +208,7 @@ function Statement({ view }: { view: BooksView }) {
         <tbody>
           {rows.map((r, i) =>
             'group' in r ? (
-              <tr key={i} className="grp"><td colSpan={4}>{r.group}</td></tr>
+              <tr key={i} className="grp"><td colSpan={2}>{r.group}</td></tr>
             ) : (
               <tr key={i} className={r.bold ? 'bold' : ''}>
                 <td className={`lab ${r.sub ? 'indent' : ''}`}>{r.label}</td>
