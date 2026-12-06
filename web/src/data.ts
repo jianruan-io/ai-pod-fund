@@ -3,7 +3,8 @@ import { loadConfig } from '../../src/config.js'
 import type { Sha256 } from '../../src/core/chain.js'
 import { fetchTopicMessages } from '../../src/core/mirror.js'
 import { verifyChains, type VerifyResult } from '../../src/core/verify.js'
-import { buildPositions, buildScorecard, type Marks, type Scorecard } from '../../src/scorecard.js'
+import { replay } from '../../src/core/replay.js'
+import { buildPositions, buildScorecard, podEquity, type Marks, type Scorecard } from '../../src/scorecard.js'
 import type { LedgerEvent, Pod } from '../../src/types.js'
 
 export type Network = 'testnet' | 'mainnet'
@@ -59,6 +60,8 @@ export interface LoadArgs {
   network: Network
   fetchFn?: typeof fetch
   sha256: Sha256
+  /** ask Polymarket which open markets have resolved and show them as settled before an agent writes the record */
+  settleLocally?: boolean
 }
 
 const round = (n: number) => Number(n.toFixed(8))
@@ -121,7 +124,34 @@ function amount(e: LedgerEvent): number | null {
   return null
 }
 
-export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256, podStartUsd, startAt }: LoadArgs): Promise<BooksView> {
+/** Finished markets whose settlement is not on the topic yet: read-only, from Polymarket's public API. */
+async function pendingSettlements(events: LedgerEvent[], config: ReturnType<typeof loadConfig>, fetchFn: typeof fetch): Promise<LedgerEvent[]> {
+  const out: LedgerEvent[] = []
+  const books = replay(events, config)
+  for (const pod of ['pod_a', 'pod_b'] as Pod[]) {
+    for (const pos of books.pods[pod].positions) {
+      try {
+        const res = await fetchFn(`https://gamma-api.polymarket.com/markets/${pos.market_id}`)
+        if (!res.ok) continue
+        const m = (await res.json()) as { closed?: boolean; outcomePrices?: string; clobTokenIds?: string }
+        if (m.closed !== true) continue
+        const prices = JSON.parse(m.outcomePrices ?? '[]') as string[]
+        const tokens = JSON.parse(m.clobTokenIds ?? '[]') as string[]
+        const winner = prices.findIndex((p) => Number(p) === 1)
+        if (winner < 0 || !tokens[winner]) continue
+        const won = tokens[winner] === pos.token_id
+        const payout = won ? pos.shares : 0
+        const equity = podEquity(books.pods[pod], new Map()) - pos.shares * pos.avgPrice + payout
+        out.push({ id: `pending-${pos.market_id}`, ts: new Date().toISOString(), role: 'sherlock', mode: 'live', pod, type: 'fill', data: { kind: 'settlement', token_id: pos.token_id, market_id: pos.market_id, shares: pos.shares, payout_usd: payout, won, equity_usd: equity, pending_on_chain: true } } as unknown as LedgerEvent)
+      } catch {
+        // Polymarket not reachable: show what the topic says
+      }
+    }
+  }
+  return out
+}
+
+export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256, podStartUsd, startAt, settleLocally }: LoadArgs): Promise<BooksView> {
   const config = loadConfig({ ROLE: 'tywin', MODE: 'paper', ...(podStartUsd ? { POD_A_START_USD: String(podStartUsd.pod_a), POD_B_START_USD: String(podStartUsd.pod_b) } : {}) })
   const messages = await fetchTopicMessages(mirrorUrl, topicId, fetchFn)
   const verify = await verifyChains(messages.map((m) => m.text), sha256)
@@ -172,6 +202,20 @@ export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256, 
     })
   }
 
+  if (settleLocally) {
+    const pending = await pendingSettlements(events, config, fetchFn ?? fetch)
+    for (const e of pending) {
+      events.push(e)
+      const d = e.data as Record<string, any>
+      blotter.push({ ts: e.ts, consensus_timestamp: '', seq: 0, role: e.role, pod: e.pod, type: 'fill', label: `Market settled · ${d.won ? 'won' : 'lost'} (waiting for the agent to write it)`, usd: usd(d.payout_usd), native: `${n(d.shares, 2)} shares`, legs: [sg(-d.shares, 'shares', 2)], onchain: false, hashscan: '', txLinks: [] })
+    }
+    if (pending.length) {
+      const b = replay(events, config)
+      const last = [...events].reverse().find((e) => e.type === 'mark')
+      const eq = { pod_a: round(podEquity(b.pods.pod_a, new Map())), pod_b: (last?.data as any)?.equity_usd?.pod_b ?? round(podEquity(b.pods.pod_b, new Map())) }
+      nav.push({ ts: new Date().toISOString(), pod_a: eq.pod_a, pod_b: eq.pod_b, fund: round(eq.pod_a + eq.pod_b) })
+    }
+  }
   const lastMark = [...events].reverse().find((e) => e.type === 'mark')
   const marks: Marks = new Map(Object.entries((lastMark?.data as { marks?: Record<string, number | null> } | undefined)?.marks ?? {}))
   const asOf = lastMark?.ts ?? events[events.length - 1]?.ts ?? new Date().toISOString()

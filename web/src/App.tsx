@@ -59,7 +59,7 @@ export function App() {
     let alive = true
     const load = async () => {
       try {
-        const next = await loadBooks({ mirrorUrl: MIRROR[NETWORK], topicId: TOPIC, network: NETWORK, sha256: sha256Web, podStartUsd: env === 'live' ? LIVE_START_USD : undefined, startAt: env === 'live' ? LIVE_START.at : undefined })
+        const next = await loadBooks({ mirrorUrl: MIRROR[NETWORK], topicId: TOPIC, network: NETWORK, sha256: sha256Web, settleLocally: true, podStartUsd: env === 'live' ? LIVE_START_USD : undefined, startAt: env === 'live' ? LIVE_START.at : undefined })
         if (!alive) return
         setView(next)
         setError(null)
