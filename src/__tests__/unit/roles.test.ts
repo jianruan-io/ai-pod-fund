@@ -75,6 +75,13 @@ describe('loadConfig', () => {
     expect(c.ledgerPath).toBe('data/live.jsonl')
   })
 
+  it('live mode halts at 20% drawdown and halves at 12%, because a $1 bet on a pod of about $13 is already 7.7% (paper keeps 7.5 and 5; an env value still wins)', () => {
+    const base = { ROLE: 'mike', MODE: 'live', LIVE_DEADLINE_ISO: '2026-12-06T11:00:00-05:00', HEDERA_MAINNET_ACCOUNT_ID: '0.0.1', HEDERA_MAINNET_PRIVATE_KEY: 'k', HEDERA_MAINNET_TOPIC_ID: '0.0.2' }
+    expect(loadConfig(base)).toMatchObject({ haltAtPct: 20, halveAtPct: 12 })
+    expect(loadConfig({ ...base, HALT_AT_PCT: '9' }).haltAtPct).toBe(9)
+    expect(loadConfig({ ROLE: 'mike', MODE: 'paper' })).toMatchObject({ haltAtPct: 7.5, halveAtPct: 5 })
+  })
+
   it('reads defaults for a valid paper config', () => {
     const cfg = loadConfig({ ROLE: 'mike', MODE: 'paper' })
     expect(cfg.haltAtPct).toBe(7.5)
