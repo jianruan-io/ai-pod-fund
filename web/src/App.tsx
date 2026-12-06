@@ -28,6 +28,7 @@ const SECTIONS = [
   ['pnl', 'P&L'],
   ['thesis', 'Pod A thesis'],
   ['bets', 'Bets'],
+  ['agents', 'Agents'],
 ] as const
 
 function money(v: number, signed = false): string {
@@ -160,7 +161,73 @@ function Books({ view }: { view: BooksView }) {
       </section>
 
 
+      <section id="agents">
+        <Head title="Agents" note="Three Claude agents on Buzz, set up like a multi-manager hedge fund" />
+        <Agents view={view} />
+      </section>
+
       <footer className="foot">Rebuilt from the Hedera topic with the same replay code the fund runs. As of {time(view.asOf)}.</footer>
+    </>
+  )
+}
+
+const AGENTS = [
+  { id: 'tywin', name: 'Tywin', role: 'CIO', type: 'ENTJ', line: 'Decisive. Sets how much money each pod gets and halts a pod when its P&L does not look good. He never trades.', tools: 'Reads each pod\'s scorecard, then changes its allocation or halts it.' },
+  { id: 'sherlock', name: 'Sherlock', role: 'Pod A · Polymarket', type: 'INTP', line: 'Analytical. Works out the odds himself and skips when he cannot show an edge.', tools: 'Reads Polymarket\'s order book and the real Chainlink price, then places a bet.' },
+  { id: 'mike', name: 'Mike', role: 'Pod B · SaucerSwap', type: 'ISTJ', line: 'Disciplined and by the book. Sticks to a plan and does not churn.', tools: 'Reads the live USDC/HBAR pool, then adds or removes liquidity on Hedera.' },
+]
+
+function Agents({ view }: { view: BooksView }) {
+  const a = view.pods.pod_a, b = view.pods.pod_b
+  const won = view.bets.filter((x) => x.activity === 'Redeem').length
+  const lost = view.bets.filter((x) => x.activity === 'Loss').length
+  const buys = view.bets.filter((x) => x.activity === 'Buy').length
+  const lpActions = view.blotter.filter((r) => r.pod === 'pod_b' && r.type === 'fill').length
+  const evidence: Record<string, Array<[string, React.ReactNode]>> = {
+    tywin: [
+      ['Fund NAV', money(view.fund.equity_usd)],
+      ['Pod A status', a.status],
+      ['Pod B status', b.status],
+      ['Guardrail', 'halts a pod at a 20% drop'],
+    ],
+    sherlock: [
+      ['Bets placed', `${buys} (${won} won, ${lost} lost)`],
+      ['Net P&L, live', <span className={tone(view.bridge.pod_a.net_usd)}>{money(view.bridge.pod_a.net_usd, true)}</span>],
+      ['Rule', 'buys only when his chance beats the price by 3 points'],
+      ['Prices from', 'Chainlink, the source Polymarket settles on'],
+    ],
+    mike: [
+      ['Liquidity actions', String(lpActions)],
+      ['Net P&L, live', <span className={tone(view.bridge.pod_b.net_usd)}>{money(view.bridge.pod_b.net_usd, true)}</span>],
+      ['Rule', 'small, once, no churning'],
+      ['Chain', 'Hedera mainnet, SaucerSwap'],
+    ],
+  }
+  return (
+    <>
+      <ol className="loop">
+        <li><b>1. Read</b> live prices and order books</li>
+        <li><b>2. Work out</b> the chance each side wins</li>
+        <li><b>3. Buy</b> only if that chance beats the price</li>
+        <li><b>4. Write</b> the decision to Hedera</li>
+        <li><b>5. Learn</b> from every finished bet</li>
+      </ol>
+      <div className="agents">
+        {AGENTS.map((g) => (
+          <div className="agent-card" key={g.id}>
+            <div className="agent-frame"><img className={`agent-img ${g.id}`} src={`/agents/${g.id}.webp`} alt={g.name} /></div>
+            <div className="agent-name">{g.name} <span className="agent-type">{g.type}</span></div>
+            <div className="agent-role">{g.role}</div>
+            <p>{g.line}</p>
+            <p className="agent-tools"><b>Tools:</b> {g.tools}</p>
+            <dl className="agent-evidence">
+              {(evidence[g.id] ?? []).map(([k, v]) => (<div key={k}><dt>{k}</dt><dd>{v}</dd></div>))}
+            </dl>
+            <div className="agent-meta">Harness: Claude · Model: default</div>
+          </div>
+        ))}
+      </div>
+      <p className="muted">Numbers above come straight from the Hedera record and update with it. They are real money, so a loss shows as a loss. Portraits are film and TV stills used as avatars.</p>
     </>
   )
 }
