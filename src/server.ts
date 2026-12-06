@@ -10,6 +10,7 @@ import { Ledger, replay } from './ledger.js'
 import { assertDepth, feeUsd, quoteOrder } from './paper-broker.js'
 import { PolymarketClient } from './venues/polymarket.js'
 import { CryptoPriceClient } from './venues/crypto-price.js'
+import { startChainlinkFeed, type ChainlinkFeed } from './venues/chainlink-feed.js'
 import { upDownOdds } from './updown-model.js'
 import { CRYPTO_ASSETS, updownWindowMinutes } from './updown.js'
 import { createPolymarketLive, type LiveFill, type PolymarketLive } from './venues/polymarket-live.js'
@@ -40,6 +41,8 @@ export interface ServerDeps {
   sha256?: Sha256
   /** live crypto prices for crypto_price_context; defaults to Coinbase's public feed */
   cryptoPrice?: CryptoPriceClient
+  /** Chainlink prices, the source Polymarket settles on; when present they replace the exchange price for the live price and the start line */
+  chainlink?: ChainlinkFeed
   now?: () => number
 }
 
@@ -122,6 +125,7 @@ export function createFundServer(deps: ServerDeps): Server {
 
   const sha256 = deps.sha256 ?? sha256Node
   const cryptoPrice = deps.cryptoPrice ?? new CryptoPriceClient()
+  const chainlink = deps.chainlink
 
   // The topic is the truth. Every event is posted and confirmed before it is cached, so no action
   // runs on an event the chain does not have. One at a time, so counters never repeat.
@@ -305,14 +309,22 @@ export function createFundServer(deps: ServerDeps): Server {
         const nowMs = clock()
         if (nowMs >= end) return failure('BAD_INPUT', 'this window has already ended')
         const asset = input.asset as (typeof CRYPTO_ASSETS)[number]
-        const spot = await cryptoPrice.spot(asset)
-        const header = { asset, window_start: input.window_start, window_end: input.window_end, seconds_left: Math.round((end - nowMs) / 1000), source: `Coinbase ${asset}-USD` }
+        const exchangeSpot = await cryptoPrice.spot(asset)
+        const chainSpot = chainlink?.spot(asset)
+        const spot = chainSpot ?? exchangeSpot
+        const header = { asset, window_start: input.window_start, window_end: input.window_end, seconds_left: Math.round((end - nowMs) / 1000), source: chainSpot ? `Chainlink ${asset}/USD (the price Polymarket settles on)` : `Coinbase ${asset}-USD (Chainlink not available right now)` }
         if (nowMs < start) return ok({ ...header, spot, note: 'the window has not started, so there is no start price yet: treat it as 50 / 50' })
         const candles = await cryptoPrice.candles(asset, start - 75 * 60_000, nowMs)
         const first = candles.find((c) => c.t * 1000 >= start - 30_000)
         if (!first || first.t * 1000 - start > 60_000) return failure('UPSTREAM_ERROR', 'no price candle at the start of the window yet')
+        const chainStart = chainlink?.twapAt(asset, start)
+        // the start line is Chainlink's 60-second price at the window start; both ends must come from the same source, or the gap is wrong
+        const sameSource = chainSpot !== undefined && chainStart !== undefined
+        const startPrice = sameSource ? (chainStart as number) : first.open
+        const livePrice = sameSource ? (chainSpot as number) : exchangeSpot
         const done = candles.filter((c) => c.t * 1000 + 60_000 <= nowMs).slice(-60)
-        return ok({ ...header, ...upDownOdds({ spot, startPrice: first.open, secondsLeft: (end - nowMs) / 1000, closes: done.map((c) => c.close) }) })
+        const odds = upDownOdds({ spot: livePrice, startPrice, secondsLeft: (end - nowMs) / 1000, closes: done.map((c) => c.close) })
+        return ok({ ...header, source: sameSource ? header.source : `Coinbase ${asset}-USD (the Chainlink start price is not known yet, so both ends use Coinbase)`, ...odds })
       }
 
       case 'polymarket_get_orderbook':
@@ -611,6 +623,7 @@ async function main(): Promise<void> {
     ),
     mirror: createHcsMirror(config.hedera),
     polymarketLive: config.polymarketLive ? createPolymarketLive(config.polymarketLive) : undefined,
+    chainlink: config.polymarketLive ? startChainlinkFeed(config.polymarketLive, undefined, (m) => process.stderr.write(`${m}\n`)) : undefined,
     // every live role reads the real wallet balances (public addresses only): Tywin reports them and every order is checked against them
     balances:
       config.live && config.hedera && (config.polymarketLive?.walletAddress ?? process.env.POLYMARKET_WALLET_ADDRESS)
