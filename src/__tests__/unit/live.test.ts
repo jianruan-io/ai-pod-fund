@@ -30,7 +30,9 @@ describe('operator-directed orders', () => {
     expect(checkLiveGate({ ...noEdge, entryPrice: 0.01 }, on).ok).toBe(false)
     expect(checkLiveGate({ ...noEdge, entryPrice: 0.99 }, on).ok).toBe(false)
   })
-  it('only buy strong favorites priced 0.80 to 0.90, and only with a chance 3 points above the price', () => {
+  it('only buy favorites priced 0.70 to 0.90, and only with a chance 3 points above the price', () => {
+    expect(checkLiveGate({ ...noEdge, entryPrice: 0.72, confidence: 0.76 }, on)).toEqual({ ok: true })
+    expect(checkLiveGate({ ...noEdge, entryPrice: 0.65, confidence: 0.9 }, on).ok).toBe(false)
     expect(checkLiveGate({ ...noEdge, entryPrice: 0.5, confidence: 0.9 }, on).ok).toBe(false)
     expect(checkLiveGate({ ...noEdge, entryPrice: 0.93, confidence: 0.97 }, on).ok).toBe(false)
     expect(checkLiveGate({ ...noEdge, entryPrice: 0.85, confidence: 0.86 }, on)).toMatchObject({ ok: false, reason: expect.stringMatching(/no edge/) })

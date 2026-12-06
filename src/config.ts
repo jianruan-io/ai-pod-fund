@@ -93,7 +93,7 @@ export function loadConfig(env: Env): Config {
       minRationaleChars: num(env, 'LIVE_MIN_RATIONALE_CHARS', 40),
       minBalanceUsd: num(env, 'LIVE_MIN_BALANCE_USD', 5),
       operatorDemo: ['1', 'true'].includes((env.LIVE_OPERATOR_DEMO ?? '').toLowerCase()),
-      operatorMinPrice: num(env, 'LIVE_OPERATOR_MIN_PRICE', 0.8),
+      operatorMinPrice: num(env, 'LIVE_OPERATOR_MIN_PRICE', 0.7),
       operatorMaxPrice: num(env, 'LIVE_OPERATOR_MAX_PRICE', 0.9),
       startAtIso: env.LIVE_START_AT || LIVE_START.at,
     }
