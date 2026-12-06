@@ -18,7 +18,7 @@ const START = Date.parse('2026-12-05T19:00:00Z')
 const dirs: string[] = []
 const clients: Client[] = []
 
-async function start(role: 'sherlock' | 'mike', spot: number, nowMs: number, chainlink?: ChainlinkFeed) {
+async function start(role: 'sherlock' | 'mike', spot: number, nowMs: number, chainlink?: ChainlinkFeed, priceToBeat?: (a: string, s: number) => Promise<number | undefined>) {
   const dir = mkdtempSync(join(tmpdir(), 'cpc-'))
   dirs.push(dir)
   // 60 one-minute candles before the start, then the window itself; closes wobble 0.05%
@@ -31,7 +31,7 @@ async function start(role: 'sherlock' | 'mike', spot: number, nowMs: number, cha
   const config = buildConfig({ role, ledgerPath: join(dir, 'l.jsonl') })
   const server = createFundServer({
     config, ledger: new Ledger(config.ledgerPath), polymarket: createMock<PolymarketClient>(), pyth: createMock<PythClient>(),
-    saucer: createMock<SaucerSwapClient>(), mirror: { configured: false, post: async () => {}, close: () => {} }, cryptoPrice, chainlink, now: () => nowMs,
+    saucer: createMock<SaucerSwapClient>(), mirror: { configured: false, post: async () => {}, close: () => {} }, cryptoPrice, chainlink, priceToBeat: priceToBeat as never, now: () => nowMs,
   })
   const [a, b] = InMemoryTransport.createLinkedPair()
   const client = new Client({ name: 't', version: '1' })
@@ -58,6 +58,22 @@ describe('crypto_price_context', () => {
     expect(res.start_price).toBe(1000)
     expect(res.spot).toBe(1001)
     expect(res.p_up).toBeGreaterThan(0.5)
+  })
+  it('uses Polymarket\'s published start line when the live feed has no start price yet (a freshly started server)', async () => {
+    const feed: ChainlinkFeed = { spot: () => 1001, twapAt: () => undefined, ready: async () => {}, close: () => {} }
+    const c = await start('sherlock', 996, START + 13 * 60_000, feed, async () => 1000)
+    const res = await ask(c, window)
+    expect(res.source).toContain('Chainlink')
+    expect(res.start_price).toBe(1000)
+    expect(res.spot).toBe(1001)
+  })
+  it('waits for the first live Chainlink price on a cold start', async () => {
+    let price: number | undefined
+    const feed: ChainlinkFeed = { spot: () => price, twapAt: () => 1000, ready: async () => { price = 1002 }, close: () => {} }
+    const c = await start('sherlock', 996, START + 13 * 60_000, feed)
+    const res = await ask(c, window)
+    expect(res.spot).toBe(1002)
+    expect(res.source).toContain('Chainlink')
   })
   it('falls back to Coinbase for both ends when the Chainlink start price is not known yet', async () => {
     const feed: ChainlinkFeed = { spot: () => 1001, twapAt: () => undefined, close: () => {} }

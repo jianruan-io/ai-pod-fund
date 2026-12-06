@@ -13,7 +13,26 @@ export interface ChainlinkFeed {
   spot(asset: CryptoAsset): number | undefined
   /** the 60-second time-weighted price at (or just before) a moment: the number the market's start line is set from */
   twapAt(asset: CryptoAsset, atMs: number): number | undefined
+  /** wait (up to timeoutMs) for the first fresh price of a coin: a freshly started server has no price for a few seconds */
+  ready?(asset: CryptoAsset, timeoutMs: number): Promise<void>
   close(): void
+}
+
+/**
+ * Polymarket's own start line for a 15-minute window ("price to beat"): the Chainlink price the market is settled against.
+ * It is published on the event as soon as the window opens, so a server that just started can still know it.
+ */
+export async function fetchPriceToBeat(asset: CryptoAsset, startMs: number, fetchFn: typeof fetch = fetch): Promise<number | undefined> {
+  try {
+    const slug = `${asset.toLowerCase()}-updown-15m-${Math.round(startMs / 1000)}`
+    const res = await fetchFn(`https://gamma-api.polymarket.com/events?slug=${slug}&_=${Date.now()}`)
+    if (!res.ok) return undefined
+    const body = (await res.json()) as Array<{ eventMetadata?: { priceToBeat?: number } }>
+    const v = body?.[0]?.eventMetadata?.priceToBeat
+    return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined
+  } catch {
+    return undefined
+  }
 }
 
 type Point = { t: number; v: number }
@@ -70,6 +89,14 @@ export function startChainlinkFeed(settings: PolymarketLiveSettings, assets: Cry
   void run()
   const last = (arr: Point[] | undefined) => (arr && arr.length ? arr[arr.length - 1] : undefined)
   return {
+    async ready(asset, timeoutMs) {
+      const until = Date.now() + timeoutMs
+      while (Date.now() < until) {
+        const p = last(spots.get(SYMBOL[asset] ?? ''))
+        if (p && Date.now() - p.t <= FRESH_MS) return
+        await new Promise((r) => setTimeout(r, 200))
+      }
+    },
     spot(asset) {
       const p = last(spots.get(SYMBOL[asset] ?? ''))
       return p && Date.now() - p.t <= FRESH_MS ? p.v : undefined
