@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { loadBooks, type BooksView, type Network } from './data.js'
+import { loadBooks, type Bet, type BooksView, type Network } from './data.js'
 import { sha256Web } from './hash.js'
 import { LIVE_START } from '../../src/config.js'
 
@@ -26,6 +26,7 @@ const ENVS: Record<Env, { network: Network; topic: string | null }> = {
 type Scope = 'fund' | 'pod_a' | 'pod_b'
 const SECTIONS = [
   ['pnl', 'P&L'],
+  ['bets', 'Bets'],
   ['ledger', 'Ledger'],
 ] as const
 
@@ -125,8 +126,13 @@ function Books({ view }: { view: BooksView }) {
         <Statement view={view} />
       </section>
 
+      <section id="bets">
+        <Head title="Bets" note="Same lines as Polymarket's History tab: Buy, then Redeem (won) or Loss. Each links to its proof on HashScan." />
+        <Bets bets={view.bets} />
+      </section>
+
       <section id="ledger">
-        <Head title="Ledger" note={`${view.messages} messages on the topic · each row links to its proof on HashScan`} action={<button className="btn" onClick={() => downloadCsv(view)}>CSV</button>} />
+        <Head title="Ledger" note={`All ${view.messages} records on the topic, including fees and snapshots · each row links to its proof on HashScan`} action={<button className="btn" onClick={() => downloadCsv(view)}>CSV</button>} />
         <Blotter view={view} />
       </section>
 
@@ -151,7 +157,7 @@ function downloadCsv(view: BooksView) {
   const q = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
   const lines = [
     ['time', 'pod', 'agent', 'type', 'entry', 'native', 'usd', 'settlement', 'message', 'transactions'].join(','),
-    ...view.blotter.map((r) => [r.ts, r.pod ?? '', r.role, r.type, r.label, r.native, r.usd ?? '', r.onchain ? 'hedera' : 'paper', r.hashscan, r.txLinks.join(' ')].map(q).join(',')),
+    ...view.blotter.map((r) => [r.ts, r.pod ?? '', r.role, r.type, r.label, r.native, r.usd ?? '', r.onchain ? 'hedera' : r.seq === 0 ? 'pending' : 'topic', r.hashscan, r.txLinks.join(' ')].map(q).join(',')),
   ]
   const a = document.createElement('a')
   a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
@@ -229,6 +235,85 @@ function Statement({ view }: { view: BooksView }) {
   )
 }
 
+type MarketInfo = { question: string; outcomes: string[]; tokens: string[] }
+
+/** Market names come from Polymarket's public API; the topic only stores the market number. */
+function useMarketInfo(ids: string[]) {
+  const [info, setInfo] = useState<Record<string, MarketInfo>>({})
+  const key = ids.join(',')
+  useEffect(() => {
+    let alive = true
+    ids.filter((id) => !info[id]).forEach(async (id) => {
+      try {
+        const m = await (await fetch(`https://gamma-api.polymarket.com/markets/${id}`)).json()
+        const next: MarketInfo = { question: String(m.question ?? id), outcomes: JSON.parse(m.outcomes ?? '[]'), tokens: JSON.parse(m.clobTokenIds ?? '[]') }
+        if (alive) setInfo((cur) => ({ ...cur, [id]: next }))
+      } catch {
+        // no name available: the row shows the market number
+      }
+    })
+    return () => {
+      alive = false
+    }
+  }, [key])
+  return info
+}
+
+/** The bet record in Polymarket's own shape, newest first. */
+function Bets({ bets }: { bets: Bet[] }) {
+  const ids = [...new Set(bets.map((b) => b.market_id))]
+  const info = useMarketInfo(ids)
+  const rows = [...bets].reverse()
+  const side = (b: Bet) => {
+    const m = info[b.market_id]
+    const i = m ? m.tokens.indexOf(b.token_id) : -1
+    return i >= 0 ? (m!.outcomes[i] ?? '') : b.outcome === 'Yes' ? 'Up' : b.outcome === 'No' ? 'Down' : b.outcome
+  }
+  return (
+    <>
+      <div className="sheet tall">
+        <table>
+          <thead>
+            <tr>
+              <th>Activity</th>
+              <th>Market</th>
+              <th className="num">Value</th>
+              <th>Time</th>
+              <th>Proof</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
+              <tr><td colSpan={5} className="empty-row">No bets yet</td></tr>
+            )}
+            {rows.map((b) => (
+              <tr key={b.key}>
+                <td className={b.activity === 'Loss' ? 'neg' : b.activity === 'Redeem' ? 'pos' : ''}>{b.activity}</td>
+                <td className="wrap">
+                  <div>{info[b.market_id]?.question ?? `Market ${b.market_id}`}</div>
+                  <div className="muted">
+                    {side(b)} {b.price > 0 ? `${(b.price * 100).toFixed(1)}¢` : ''} · {b.shares.toFixed(2)} shares
+                    {b.activity === 'Buy' && b.fee_usd > 0 ? ` · est. fee $${b.fee_usd.toFixed(4)}` : ''}
+                  </div>
+                </td>
+                <td className="num">{b.value_usd === null ? '–' : money(b.value_usd, true)}</td>
+                <td className="nowrap">{time(b.ts)}</td>
+                <td className="nowrap">
+                  {b.pending ? <span className="muted">waiting for the agent to write it</span> : <a href={b.hashscan} target="_blank" rel="noreferrer">msg {b.seq} ↗</a>}
+                  {b.txLinks.map((u, i) => (
+                    <a key={u} href={u} target="_blank" rel="noreferrer" className="tx">tx {i + 1} ↗</a>
+                  ))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted">Value is dollars in or out, as Polymarket shows it. A taker fee is what Polymarket charges for buying immediately at the market price: shares × a fee rate × price × (1 − price), about 1 cent per $1 on BTC markets and under half a cent on the others. It is estimated here, because Polymarket's History tab does not list it.</p>
+    </>
+  )
+}
+
 /** Every event on the topic, newest first, each with its proof on HashScan. */
 function Blotter({ view }: { view: BooksView }) {
   const rows = [...view.blotter].reverse()
@@ -244,7 +329,7 @@ function Blotter({ view }: { view: BooksView }) {
             <th>Entry</th>
             <th className="num">Amount</th>
             <th className="num">USD</th>
-            <th>Settled</th>
+            <th>Recorded</th>
             <th>Proof</th>
           </tr>
         </thead>
@@ -261,7 +346,7 @@ function Blotter({ view }: { view: BooksView }) {
               <td className="wrap">{r.label}</td>
               <td className="num nowrap">{r.legs.length ? r.legs.map((l) => <div key={l}>{l}</div>) : r.native}</td>
               <td className="num">{r.usd === null ? '' : money(r.usd)}</td>
-              <td>{r.onchain ? 'Hedera' : r.type === 'fill' || r.type === 'cost' ? 'Paper' : ''}</td>
+              <td>{r.onchain ? 'Hedera' : r.seq === 0 ? 'Not written yet' : 'Topic'}</td>
               <td className="nowrap">
                 <a href={r.hashscan} target="_blank" rel="noreferrer">msg {r.seq} ↗</a>
                 {r.txLinks.map((u, i) => (

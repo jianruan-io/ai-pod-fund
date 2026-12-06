@@ -105,3 +105,5 @@ section { margin-bottom: 30px; scroll-margin-top: 72px; }
   .toc { position: static; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 14px; }
   .toc nav { flex-direction: row; gap: 10px; }
 }
+
+.muted { color: var(--muted, #6b7280); font-size: 0.85em; }

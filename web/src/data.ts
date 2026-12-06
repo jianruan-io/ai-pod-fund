@@ -28,6 +28,27 @@ export interface BlotterRow {
   txLinks: string[]
 }
 
+/** One line per bet action, shaped like Polymarket's own history: Buy, then Redeem (won) or Loss. */
+export interface Bet {
+  key: string
+  ts: string
+  seq: number
+  activity: 'Buy' | 'Redeem' | 'Loss'
+  market_id: string
+  token_id: string
+  outcome: string
+  price: number
+  shares: number
+  /** dollars: negative for a buy (money out), positive for a redeem, null for a loss (Polymarket shows a dash) */
+  value_usd: number | null
+  /** estimated taker fee on a buy, from Polymarket's published fee schedule; Polymarket's list does not show it */
+  fee_usd: number
+  /** the settlement is shown from Polymarket's own result and is not on the Hedera topic yet */
+  pending: boolean
+  hashscan: string
+  txLinks: string[]
+}
+
 export interface Bridge {
   /** gain or loss on positions and pool, fees included, before costs */
   result_usd: number
@@ -48,6 +69,7 @@ export interface BooksView {
   positions: ReturnType<typeof buildPositions>
   nav: Array<{ ts: string; pod_a: number; pod_b: number; fund: number }>
   blotter: BlotterRow[]
+  bets: Bet[]
 }
 
 export interface LoadArgs {
@@ -158,6 +180,7 @@ export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256, 
 
   const events: LedgerEvent[] = []
   const blotter: BlotterRow[] = []
+  const rowOf = new Map<string, BlotterRow>()
   const nav: BooksView['nav'] = []
   const base = `https://hashscan.io/${network}`
   const startFund = config.podStartUsd.pod_a + config.podStartUsd.pod_b
@@ -182,7 +205,7 @@ export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256, 
     if (e.type === 'state_change' && d.kind === 'intent') continue
     if (!['fill', 'cost', 'allocation', 'halt', 'veto', 'deny'].includes(e.type)) continue
     const txIds: string[] = Array.isArray(d.tx_ids) ? d.tx_ids : []
-    blotter.push({
+    const row: BlotterRow = {
       ts: e.ts,
       consensus_timestamp: m.consensus_timestamp,
       seq: m.sequence_number,
@@ -199,7 +222,9 @@ export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256, 
         const [account, ts] = id.split('@')
         return `${base}/transaction/${account}-${(ts ?? '').replace('.', '-')}`
       }),
-    })
+    }
+    blotter.push(row)
+    rowOf.set(e.id, row)
   }
 
   if (settleLocally) {
@@ -207,7 +232,9 @@ export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256, 
     for (const e of pending) {
       events.push(e)
       const d = e.data as Record<string, any>
-      blotter.push({ ts: e.ts, consensus_timestamp: '', seq: 0, role: e.role, pod: e.pod, type: 'fill', label: `Market settled · ${d.won ? 'won' : 'lost'} (waiting for the agent to write it)`, usd: usd(d.payout_usd), native: `${n(d.shares, 2)} shares`, legs: [sg(-d.shares, 'shares', 2)], onchain: false, hashscan: '', txLinks: [] })
+      const prow: BlotterRow = { ts: e.ts, consensus_timestamp: '', seq: 0, role: e.role, pod: e.pod, type: 'fill', label: `Market settled · ${d.won ? 'won' : 'lost'} (waiting for the agent to write it)`, usd: usd(d.payout_usd), native: `${n(d.shares, 2)} shares`, legs: [sg(-d.shares, 'shares', 2)], onchain: false, hashscan: '', txLinks: [] }
+      blotter.push(prow)
+      rowOf.set(e.id, prow)
     }
     if (pending.length) {
       const b = replay(events, config)
@@ -216,6 +243,24 @@ export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256, 
       nav.push({ ts: new Date().toISOString(), pod_a: eq.pod_a, pod_b: eq.pod_b, fund: round(eq.pod_a + eq.pod_b) })
     }
   }
+  const bets: Bet[] = []
+  const settled = new Set<string>()
+  const buys = new Map<string, number>()
+  events.forEach((e, i) => {
+    if (e.type !== 'fill') return
+    const d = e.data as Record<string, any>
+    const row = rowOf.get(e.id)
+    const common = { key: e.id, ts: e.ts, seq: row?.seq ?? 0, hashscan: row?.hashscan ?? '', txLinks: row?.txLinks ?? [], market_id: String(d.market_id), token_id: String(d.token_id) }
+    if (d.kind === 'prediction_trade' && d.side === 'buy') {
+      const fee = events.slice(i + 1, i + 4).find((x) => x.type === 'cost' && (x.data as any).kind === 'taker_fee')
+      buys.set(common.token_id, d.price)
+      bets.push({ ...common, activity: 'Buy', outcome: String(d.outcome), price: d.price, shares: d.shares, value_usd: -d.cost_usd, fee_usd: (fee?.data as any)?.amount_usd ?? 0, pending: false })
+    } else if (d.kind === 'settlement') {
+      if (settled.has(common.token_id + '|' + common.market_id)) return
+      settled.add(common.token_id + '|' + common.market_id)
+      bets.push({ ...common, activity: d.won ? 'Redeem' : 'Loss', outcome: '', price: buys.get(common.token_id) ?? 0, shares: d.shares, value_usd: d.won ? d.payout_usd : null, fee_usd: 0, pending: d.pending_on_chain === true })
+    }
+  })
   const lastMark = [...events].reverse().find((e) => e.type === 'mark')
   const marks: Marks = new Map(Object.entries((lastMark?.data as { marks?: Record<string, number | null> } | undefined)?.marks ?? {}))
   const asOf = lastMark?.ts ?? events[events.length - 1]?.ts ?? new Date().toISOString()
@@ -237,5 +282,6 @@ export async function loadBooks({ mirrorUrl, topicId, network, fetchFn, sha256, 
     positions: buildPositions({ events, config, marks, pods: ['pod_a', 'pod_b'] }),
     nav,
     blotter,
+    bets,
   }
 }
