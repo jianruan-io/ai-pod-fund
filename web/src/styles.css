@@ -120,3 +120,25 @@ section { margin-bottom: 30px; scroll-margin-top: 72px; }
 .shares { color: #9ca3af; font-size: 12px; }
 
 .coin.xrp { background: #23292f; }
+
+.agents { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.agent-card { border: 1px solid var(--line); border-radius: 6px; padding: 14px; background: var(--bg); }
+.agent-frame { width: 72px; height: 72px; border-radius: 18px; overflow: hidden; background: #e8ebef; margin-bottom: 10px; }
+.agent-img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.agent-img.sherlock { transform: scale(2.1); transform-origin: 50% 12%; }
+.agent-name { font-size: 15px; font-weight: 650; }
+.agent-type { margin-left: 6px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--fg-2); font-size: 11px; font-weight: 500; }
+.agent-role { color: var(--fg-2); margin: 2px 0 8px; }
+.agent-card p { margin: 0 0 8px; line-height: 1.5; }
+.agent-tools { color: var(--fg-2); }
+.agent-meta { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line-2); color: var(--fg-2); font-size: 11.5px; }
+@media (max-width: 760px) { .agents { grid-template-columns: 1fr; } }
+
+.loop { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.loop li { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; background: var(--bg); line-height: 1.4; color: var(--fg-2); }
+.loop li b { color: var(--fg); display: block; }
+.agent-evidence { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--line-2); }
+.agent-evidence div { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
+.agent-evidence dt { color: var(--fg-2); }
+.agent-evidence dd { margin: 0; text-align: right; }
+@media (max-width: 760px) { .loop { grid-template-columns: 1fr 1fr; } }
