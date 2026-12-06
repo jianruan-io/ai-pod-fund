@@ -145,7 +145,7 @@ function Books({ view }: { view: BooksView }) {
           <li><b>Prices:</b> from Chainlink, the same source Polymarket settles on.</li>
           <li><b>Limits:</b> $1 per bet, at most 3 open, a $5 wallet reserve never spent.</li>
           <li><b>Why late favorites:</b> in a one-week replay of 3,360 real markets, direction was right 63% with 13 minutes left and 86% with 5, and looking twice a window gave about 3.7 qualifying bets an hour at 91% wins, and favorites priced 80 to 90¢ with 3 to 5 minutes left won about 98% and those at 70 to 80¢ about 83%. Cheaper or earlier bets lost far more often.</li>
-          <li><b>Fallback bets:</b> in the replay about 58% of windows had a bet with a real edge; the fallback lifts that to about 95%, at about break-even profit per bet (+5¢). They keep the record full, not the P&L.</li>
+          <li><b>Fallback bets:</b> in the replay about 58% of windows had a bet with a real edge; the fallback lifts that to about 70% (78% of its bets won, about +12¢ per bet, replay prices can be stale). The other 30% of windows have no side worth buying, so he skips them.</li>
           <li><b>Expectation:</b> small average profit per bet, with an occasional full-dollar loss. Not guaranteed; it is tested against live results after about 30 bets.</li>
         </ul>
       </section>
