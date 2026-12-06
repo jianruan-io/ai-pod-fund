@@ -26,6 +26,8 @@ export interface LiveSettings {
   /** operator-directed buys must still be priced inside this band (default 0.70 to 0.90): late favorites only */
   operatorMinPrice?: number
   operatorMaxPrice?: number
+  /** the last-look fallback: when this pod has made no bet in the window, one buy may skip the 3-point edge (chance must still be at least the price), priced 0.60 to 0.90 */
+  fallbackMinPrice?: number
   /** events stamped before this moment are pre-launch and are left out of the books (they stay in the chain) */
   startAtIso?: string
 }
@@ -45,6 +47,12 @@ export interface LiveOrder {
   heldShares?: number
   /** set when the operator told the agent to place this order: quoted words from the operator */
   operatorNote?: string
+  /** operator-directed buy asked to use the last-look fallback */
+  fallback?: boolean
+  /** this pod's buys in the last 14 minutes (the fund counts them); the fallback needs none */
+  recentBuys?: number
+  /** seconds until the market ends, so the fallback can be limited to the last look */
+  secondsLeft?: number
   now: Date
 }
 
@@ -91,7 +99,12 @@ export function checkLiveGate(order: LiveOrder, live: LiveSettings): LiveGate {
         return { ok: false, reason: `no edge: confidence ${order.confidence} must beat the price ${p} by at least ${live.minEdge} to cover costs` }
       }
     } else {
-      const lo = live.operatorMinPrice ?? 0.7
+      const fb = order.fallback === true
+      if (fb) {
+        if ((order.recentBuys ?? 0) > 0) return { ok: false, reason: 'the fallback is only for a window where this pod has not bet yet; you already bet in this window' }
+        if (typeof order.secondsLeft !== 'number' || order.secondsLeft > 390 || order.secondsLeft < 120) return { ok: false, reason: 'the fallback is only for the last look: the market must end in 2 to 6.5 minutes' }
+      }
+      const lo = fb ? (live.fallbackMinPrice ?? 0.6) : (live.operatorMinPrice ?? 0.7)
       const hi = live.operatorMaxPrice ?? 0.9
       if (typeof p !== 'number' || p < lo - EPS || p > hi + EPS) {
         return { ok: false, reason: `even an operator-directed buy must be priced ${lo} to ${hi} (this one is ${p ?? 'unknown'}): only strong, late favorites` }
@@ -100,8 +113,9 @@ export function checkLiveGate(order: LiveOrder, live: LiveSettings): LiveGate {
       if (typeof order.confidence !== 'number' || !(order.confidence >= 0 && order.confidence <= 1)) {
         return { ok: false, reason: 'even an operator-directed buy needs your model chance as confidence (0 to 1), so the edge can be checked' }
       }
-      if (order.confidence < p + live.minEdge - EPS) {
-        return { ok: false, reason: `no edge: model chance ${order.confidence} must beat the price ${p} by at least ${live.minEdge}; skip this one` }
+      const needEdge = fb ? 0 : live.minEdge
+      if (order.confidence < p + needEdge - EPS) {
+        return { ok: false, reason: `no edge: model chance ${order.confidence} must beat the price ${p} by at least ${needEdge}; skip this one` }
       }
     }
     if ((order.heldShares ?? 0) > 0) return { ok: false, reason: 'thesis: one position per outcome, no adding to it' }
