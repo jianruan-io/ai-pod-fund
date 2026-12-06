@@ -38,7 +38,10 @@ function money(v: number, signed = false): string {
 }
 const tone = (v: number) => (v > 0.00005 ? 'pos' : v < -0.00005 ? 'neg' : '')
 const pct = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(2)}%`
-const time = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+// Every time on the page is Eastern Time, the zone Polymarket names its markets in (and the deadline is set in), whatever the viewer's clock says.
+const ET = 'America/New_York'
+const time = (iso: string) => `${new Date(iso).toLocaleString('en-US', { timeZone: ET, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })} ET`
+const timeShort = (iso: string) => `${new Date(iso).toLocaleString('en-US', { timeZone: ET, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} ET`
 
 export function App() {
   const [env, setEnv] = useState<Env>(params.get('env') === 'test' ? 'test' : 'live')
@@ -129,7 +132,7 @@ function Books({ view }: { view: BooksView }) {
     <>
 
       <section id="pnl">
-        <Head title="P&L" note={view.mode === 'live' ? `USD · marked to market · measured against the real wallet balances at ${new Date(LIVE_START.at).toLocaleString()}` : 'USD · marked to market'} />
+        <Head title="P&L" note={view.mode === 'live' ? `USD · marked to market · measured against the real wallet balances at ${time(LIVE_START.at)}` : 'USD · marked to market'} />
         <Statement view={view} />
       </section>
 
@@ -314,7 +317,7 @@ function PodB({ view }: { view: BooksView }) {
                 <td className="wrap">{r.type === 'cost' ? 'Network fee (gas)' : r.label}</td>
                 <td className="wrap">{r.legs.length ? r.legs.join(', ') : r.native}</td>
                 <td className={`num ${r.type === 'cost' ? 'neg' : ''}`}>{r.usd === null ? '–' : money(r.type === 'cost' ? -Math.abs(r.usd) : r.usd, r.type === 'cost')}</td>
-                <td className="nowrap muted" title={time(r.ts)}>{ago(r.ts)}</td>
+                <td className="nowrap muted" title={`${time(r.ts)} · ${ago(r.ts)}`}>{timeShort(r.ts)}</td>
                 <td className="nowrap">
                   <a href={r.hashscan} target="_blank" rel="noreferrer">Hedera ↗</a>
                   {r.txLinks.map((u, i) => <a key={u} href={u} target="_blank" rel="noreferrer" className="tx">Tx {i + 1} ↗</a>)}
@@ -369,7 +372,7 @@ function Bets({ bets }: { bets: Bet[] }) {
                     </span>
                   </td>
                   <td className={`num ${b.activity === 'Redeem' ? 'pos' : b.activity === 'Loss' ? 'neg' : ''}`}>{b.activity === 'Loss' || b.value_usd === null ? '–' : money(b.value_usd, true)}</td>
-                  <td className="nowrap muted" title={time(b.ts)}>{ago(b.ts)}</td>
+                  <td className="nowrap muted" title={`${time(b.ts)} · ${ago(b.ts)}`}>{timeShort(b.ts)}</td>
                   <td className="nowrap">
                     {b.pending ? <span title="Polymarket has settled it; the agent has not written it to Hedera yet">…</span> : <a href={b.hashscan} target="_blank" rel="noreferrer" title={`Hedera message ${b.seq}`}>Hedera ↗</a>}
                     {b.polygon.map((u) => <a key={u} href={u} target="_blank" rel="noreferrer" className="tx" title="The trade on Polygon">Polygon ↗</a>)}
