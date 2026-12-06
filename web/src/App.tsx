@@ -25,8 +25,8 @@ const ENVS: Record<Env, { network: Network; topic: string | null }> = {
 
 type Scope = 'fund' | 'pod_a' | 'pod_b'
 const SECTIONS = [
-  ['thesis', 'Thesis'],
   ['pnl', 'P&L'],
+  ['thesis', 'Pod A thesis'],
   ['bets', 'Bets'],
 ] as const
 
@@ -121,18 +121,21 @@ function VerifyText({ view }: { view: BooksView }) {
 function Books({ view }: { view: BooksView }) {
   return (
     <>
-      <section id="thesis">
-        <Head title="Pod A thesis" note="Polymarket · Sherlock · real money" />
-        <div className="thesis">
-          <p><b>What it trades:</b> Polymarket's <b>15-minute Up/Down</b> markets on Bitcoin, Ethereum, Solana and XRP. Each one asks: will the price be higher at the end of this 15-minute window than at the start?</p>
-          <p><b>The rule:</b> once per window, with about 7 minutes left, Sherlock compares his own price model with the market's price and buys <b>$1</b> of the side most likely to win, as long as the price is no more than 5 points above his chance. At most 3 bets open, and a $5 reserve is never spent.</p>
-          <p><b>Why 15 minutes:</b> a bet settles within minutes, so every result is a real, checkable track record. In a one-week replay of 3,360 real markets, 5-minute markets lost to fees and 1-hour favorites were overpriced. Expect results near break-even after fees, not guaranteed profit.</p>
-        </div>
-      </section>
 
       <section id="pnl">
         <Head title="P&L" note={view.mode === 'live' ? `USD · marked to market · measured against the real wallet balances at ${new Date(LIVE_START.at).toLocaleString()}` : 'USD · marked to market'} />
         <Statement view={view} />
+      </section>
+
+      <section id="thesis">
+        <Head title="Pod A thesis" note="Polymarket · Sherlock · real money" />
+        <ul className="thesis">
+          <li><b>Market:</b> Polymarket 15-minute Up/Down on Bitcoin, Ethereum, Solana and XRP. Will the price end the window higher than it started?</li>
+          <li><b>Rule:</b> once per window, with about 7 minutes left, buy $1 of the side most likely to win, if its price is within 5 points of Sherlock's own chance estimate.</li>
+          <li><b>Limits:</b> $1 per bet, at most 3 open, a $5 wallet reserve never spent.</li>
+          <li><b>Why 15 minutes:</b> bets settle within minutes, so every result is a checkable record. In a one-week replay of 3,360 real markets, 5-minute markets lost to fees and 1-hour favorites were overpriced.</li>
+          <li><b>Expectation:</b> near break-even after fees. Not guaranteed profit.</li>
+        </ul>
       </section>
 
       <section id="bets">
@@ -258,16 +261,10 @@ function useMarketInfo(ids: string[]) {
   return info
 }
 
-const COINS: Record<string, { bg: string; fg: string; glyph: string }> = {
-  Bitcoin: { bg: '#f7931a', fg: '#fff', glyph: '₿' },
-  Ethereum: { bg: '#627eea', fg: '#fff', glyph: 'Ξ' },
-  Solana: { bg: '#000', fg: '#14f195', glyph: '≡' },
-  XRP: { bg: '#23292f', fg: '#fff', glyph: '✕' },
-}
+const COIN_FILE: Record<string, string> = { Bitcoin: 'btc', Ethereum: 'eth', Solana: 'sol', XRP: 'xrp' }
 function CoinIcon({ question }: { question: string }) {
-  const name = Object.keys(COINS).find((c) => question.startsWith(c))
-  const c = name ? COINS[name]! : { bg: '#9ca3af', fg: '#fff', glyph: '?' }
-  return <span className="coin" style={{ background: c.bg, color: c.fg }} title={name ?? ''}>{c.glyph}</span>
+  const name = Object.keys(COIN_FILE).find((c) => question.startsWith(c))
+  return name ? <img className="coin" src={`/coins/${COIN_FILE[name]}.svg`} alt={name} title={name} /> : <span className="coin" />
 }
 
 function ActivityIcon({ kind }: { kind: Bet['activity'] }) {
@@ -292,37 +289,45 @@ function Bets({ bets }: { bets: Bet[] }) {
   }
   return (
     <>
-      <div className="poly">
-        <div className="poly-head">
-          <span>Activity</span>
-          <span>Market</span>
-          <span className="r">Value</span>
-          <span>Time</span>
-          <span />
-        </div>
-        {rows.length === 0 && <div className="poly-empty">No bets yet</div>}
-        {rows.map((b, i) => {
-          const sd = side(b)
-          const chip = sd === 'Up' ? 'up' : 'down'
-          const cents = b.activity === 'Redeem' ? '100¢' : b.price > 0 ? `${(b.price * 100).toFixed(1).replace(/\.0$/, '')}¢` : ''
-          return (
-            <div key={b.key} className={`poly-row ${i % 2 === 0 ? 'shade' : ''}`}>
-              <span className="poly-act"><ActivityIcon kind={b.activity} />{b.activity}</span>
-              <span className="poly-mkt">
-                <CoinIcon question={info[b.market_id]?.question ?? ''} />
-                <span>
-                  <div className="poly-q">{info[b.market_id]?.question ?? `Market ${b.market_id}`}</div>
-                  <div><span className={`chip ${chip}`}>{sd} {cents}</span>{b.activity !== 'Redeem' && <span className="shares"> {b.shares.toFixed(1)} shares</span>}</div>
-                </span>
-              </span>
-              <span className={`r ${b.activity === 'Redeem' ? 'pos' : ''}`}>{b.activity === 'Loss' ? '–' : b.value_usd === null ? '–' : money(b.value_usd, true)}</span>
-              <span className="poly-time" title={time(b.ts)}>{ago(b.ts)}</span>
-              <span className="poly-proof">
-                {b.pending ? <span title="Polymarket has settled it; the agent has not written it to Hedera yet">…</span> : <a href={b.hashscan} target="_blank" rel="noreferrer" title={`Hedera message ${b.seq}`}>↗</a>}
-              </span>
-            </div>
-          )
-        })}
+      <div className="sheet tall">
+        <table className="bets">
+          <thead>
+            <tr>
+              <th>Activity</th>
+              <th>Market</th>
+              <th className="num">Value</th>
+              <th>Time</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
+              <tr><td colSpan={5} className="empty-row">No bets yet</td></tr>
+            )}
+            {rows.map((b) => {
+              const sd = side(b)
+              const cents = b.activity === 'Redeem' ? '100¢' : b.price > 0 ? `${(b.price * 100).toFixed(1).replace(/\.0$/, '')}¢` : ''
+              return (
+                <tr key={b.key}>
+                  <td className="nowrap"><span className="poly-act"><ActivityIcon kind={b.activity} />{b.activity}</span></td>
+                  <td className="wrap">
+                    <span className="mkt">
+                      <CoinIcon question={info[b.market_id]?.question ?? ''} />
+                      <span>{info[b.market_id]?.question ?? `Market ${b.market_id}`}</span>
+                      <span className={`chip ${sd === 'Up' ? 'up' : 'down'}`}>{sd} {cents}</span>
+                      {b.activity !== 'Redeem' && <span className="shares">{b.shares.toFixed(1)} shares</span>}
+                    </span>
+                  </td>
+                  <td className={`num ${b.activity === 'Redeem' ? 'pos' : ''}`}>{b.activity === 'Loss' || b.value_usd === null ? '–' : money(b.value_usd, true)}</td>
+                  <td className="nowrap muted" title={time(b.ts)}>{ago(b.ts)}</td>
+                  <td className="nowrap">
+                    {b.pending ? <span title="Polymarket has settled it; the agent has not written it to Hedera yet">…</span> : <a href={b.hashscan} target="_blank" rel="noreferrer" title={`Hedera message ${b.seq}`}>↗</a>}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
       </div>
       <p className="muted">Same lines as Polymarket's History tab. Buy shows dollars spent (Polymarket's fee is inside it), Redeem shows dollars paid back, Loss pays nothing. ↗ opens the proof on Hedera.</p>
     </>
