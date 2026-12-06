@@ -146,8 +146,9 @@ export function replay(events: LedgerEvent[], config: Config): Books {
       } else if (d.kind === 'settlement') {
         const idx = pod.positions.findIndex((p) => p.token_id === d.token_id)
         const pos = pod.positions[idx]
-        pod.cashUsd += d.payout_usd
+        // A settlement pays only an open position. Two agents can both write the same settlement; the second one is ignored, so cash is never paid twice.
         if (pos) {
+          pod.cashUsd += d.payout_usd
           pod.closed.push({ token_id: pos.token_id, realizedPnlUsd: pos.realizedUsd + d.payout_usd - pos.shares * pos.avgPrice })
           pod.positions.splice(idx, 1)
         }
