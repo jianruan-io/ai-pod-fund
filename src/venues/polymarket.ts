@@ -131,7 +131,8 @@ export class PolymarketClient {
 
   async getSettlement(marketId: string): Promise<{ settled: false } | { settled: true; winning_token_id: string }> {
     // The list query hides closed markets, so ask for this one market directly.
-    const m = (await this.get(`${GAMMA}/markets/${marketId}`)) as Raw | null
+    // Polymarket's API caches this URL for minutes after a market resolves; a changing query string returns the fresh copy.
+    const m = (await this.get(`${GAMMA}/markets/${marketId}?_=${Date.now()}`)) as Raw | null
     if (!m || m.closed !== true) return { settled: false }
     const prices = JSON.parse(m.outcomePrices ?? '[]') as string[]
     const tokens = JSON.parse(m.clobTokenIds ?? '[]') as string[]
