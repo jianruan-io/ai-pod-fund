@@ -129,6 +129,14 @@ describe('ledger', () => {
       expect(books.pods.pod_a.closed[0]?.realizedPnlUsd).toBe(50)
     })
 
+    it('pays a settlement once even if the same settlement is written twice', () => {
+      const buy = buildEvent({ type: 'fill', data: { kind: 'prediction_trade', side: 'buy', token_id: 'T2', market_id: 'M2', question: 'Q2?', outcome: 'Yes', price: 0.5, shares: 100, cost_usd: 50, equity_usd: 1000 } })
+      const settle = () => buildEvent({ type: 'fill', data: { kind: 'settlement', token_id: 'T2', market_id: 'M2', shares: 100, payout_usd: 100, equity_usd: 1050 } })
+      const books = replay([buy, settle(), settle()], cfg)
+      expect(books.pods.pod_a.cashUsd).toBe(1050)
+      expect(books.pods.pod_a.closed).toHaveLength(1)
+    })
+
     it('lowers cash by a cost and totals costs', () => {
       const books = replay([buildEvent({ type: 'cost', data: { kind: 'fee', amount_usd: 0.1, equity_usd: 999.9 } })], cfg)
       expect(books.pods.pod_a.cashUsd).toBeCloseTo(999.9, 6)
