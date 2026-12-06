@@ -27,7 +27,6 @@ type Scope = 'fund' | 'pod_a' | 'pod_b'
 const SECTIONS = [
   ['pnl', 'P&L'],
   ['bets', 'Bets'],
-  ['ledger', 'Ledger'],
 ] as const
 
 function money(v: number, signed = false): string {
@@ -127,14 +126,10 @@ function Books({ view }: { view: BooksView }) {
       </section>
 
       <section id="bets">
-        <Head title="Bets" note="Same lines as Polymarket's History tab: Buy, then Redeem (won) or Loss. Each links to its proof on HashScan." />
+        <Head title="Bets" note="Same lines as Polymarket's History tab: Buy, then Redeem (won) or Loss. Each links to its proof on HashScan." action={<button className="btn" onClick={() => downloadCsv(view)}>All records (CSV)</button>} />
         <Bets bets={view.bets} />
       </section>
 
-      <section id="ledger">
-        <Head title="Ledger" note={`All ${view.messages} records on the topic, including fees and snapshots · each row links to its proof on HashScan`} action={<button className="btn" onClick={() => downloadCsv(view)}>CSV</button>} />
-        <Blotter view={view} />
-      </section>
 
       <footer className="foot">Rebuilt from the Hedera topic with the same replay code the fund runs. As of {time(view.asOf)}.</footer>
     </>
@@ -314,49 +309,3 @@ function Bets({ bets }: { bets: Bet[] }) {
   )
 }
 
-/** Every event on the topic, newest first, each with its proof on HashScan. */
-function Blotter({ view }: { view: BooksView }) {
-  const rows = [...view.blotter].reverse()
-  return (
-    <div className="sheet tall">
-      <table>
-        <thead>
-          <tr>
-            <th>Time</th>
-            <th>Pod</th>
-            <th>Agent</th>
-            <th>Type</th>
-            <th>Entry</th>
-            <th className="num">Amount</th>
-            <th className="num">USD</th>
-            <th>Recorded</th>
-            <th>Proof</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 && (
-            <tr><td colSpan={9} className="empty-row">No entries yet</td></tr>
-          )}
-          {rows.map((r) => (
-            <tr key={r.seq}>
-              <td className="nowrap">{time(r.ts)}</td>
-              <td className="tk">{r.pod === 'pod_a' ? 'A' : r.pod === 'pod_b' ? 'B' : '–'}</td>
-              <td>{r.role}</td>
-              <td>{r.type}</td>
-              <td className="wrap">{r.label}</td>
-              <td className="num nowrap">{r.legs.length ? r.legs.map((l) => <div key={l}>{l}</div>) : r.native}</td>
-              <td className="num">{r.usd === null ? '' : money(r.usd)}</td>
-              <td>{r.onchain ? 'Hedera' : r.seq === 0 ? 'Not written yet' : 'Topic'}</td>
-              <td className="nowrap">
-                <a href={r.hashscan} target="_blank" rel="noreferrer">msg {r.seq} ↗</a>
-                {r.txLinks.map((u, i) => (
-                  <a key={u} href={u} target="_blank" rel="noreferrer" className="tx">tx {i + 1} ↗</a>
-                ))}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
