@@ -131,10 +131,10 @@ function Books({ view }: { view: BooksView }) {
         <Head title="Pod A thesis" note="Polymarket · Sherlock · real money" />
         <ul className="thesis">
           <li><b>Market:</b> Polymarket 15-minute Up/Down on Bitcoin, Ethereum, Solana and XRP. Will the price end the window higher than it started?</li>
-          <li><b>Rule:</b> with about 7 minutes left, buy $1 of each of the best two favorites (different coins) priced 70 to 90¢, only if Sherlock's chance of winning is at least 3 points above the price. Otherwise no bet.</li>
+          <li><b>Rule:</b> looked at twice a window (about 10 and 6 minutes left), buy $1 of a favorite (at most two bets per window, different coins) priced 70 to 90¢, only if Sherlock's chance of winning is at least 3 points above the price. Otherwise no bet.</li>
           <li><b>Prices:</b> from Chainlink, the same source Polymarket settles on.</li>
           <li><b>Limits:</b> $1 per bet, at most 3 open, a $5 wallet reserve never spent.</li>
-          <li><b>Why late favorites:</b> in a one-week replay of 3,360 real markets, direction was right 63% with 13 minutes left and 86% with 5 and 93% of qualifying bets at 7, and favorites priced 80 to 90¢ with 3 to 5 minutes left won about 98% and those at 70 to 80¢ about 83%. Cheaper or earlier bets lost far more often.</li>
+          <li><b>Why late favorites:</b> in a one-week replay of 3,360 real markets, direction was right 63% with 13 minutes left and 86% with 5, and looking twice a window gave about 3.7 qualifying bets an hour at 91% wins, and favorites priced 80 to 90¢ with 3 to 5 minutes left won about 98% and those at 70 to 80¢ about 83%. Cheaper or earlier bets lost far more often.</li>
           <li><b>Expectation:</b> small average profit per bet, with an occasional full-dollar loss. Not guaranteed; it is tested against live results after about 30 bets.</li>
         </ul>
       </section>

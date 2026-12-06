@@ -1,22 +1,22 @@
-# LIVE: Sherlock's STANDING ORDER, once per 15-minute window, in #ai-pod-fund-live. REAL MONEY. A late-favorite bet, only when it clears the bar.
+# LIVE: Sherlock's STANDING ORDER, twice per 15-minute window, in #ai-pod-fund-live. REAL MONEY. A late-favorite bet, only when it clears the bar.
 # Why: in a week of real 15-minute markets (rules fitted on the first 60%, scored on the last 40%), direction was right 63% with 13 minutes left, 86% with 5 and 91% with 3,
-# and favorites priced 0.80 to 0.90 with 3 to 5 minutes left won 97% or more (0.70 to 0.80: about 83%). So he is woken with about 5 minutes left and bets only when his model chance
+# and favorites priced 0.80 to 0.90 with 3 to 5 minutes left won 97% or more (0.70 to 0.80: about 83%). So he is woken twice per window (about 10 and about 6 minutes left) and bets only when his model chance
 # (from Chainlink, the price Polymarket settles on) beats the price by at least 3 points, with the price between 0.70 and 0.90. Otherwise: no trade, one plain reason.
 # The fund enforces the same band and edge in code, so this message cannot talk him into a worse bet. Still capped: $1 per order, $3 at work, the $5 wallet reserve, the deadline.
 # This message IS the operator's instruction, so Sherlock passes it as operator_note; each order is labelled OPERATOR-DIRECTED on the public record.
-# Schedule: minute 7 of every quarter-hour (UTC) wakes him with 8 minutes left, so his order lands with about 6 to 7 left. A first live run at 4 minutes left found every favorite already at 0.95, so nothing qualified; in the replay, 7 minutes left gave the most bets (about 2.6 an hour) at a 93% win rate.
+# Schedule: minutes 5 and 9 of every quarter-hour (UTC) wake him with about 10 and 6 minutes left, so his orders land with about 9 and 5 left. A first live run at 4 minutes left found every favorite already at 0.95, so nothing qualified. In the replay, two looks gave about 3.7 bets an hour (91% win rate) against 2.6 for one look at 7 minutes left. Cost: 8 runs an hour. At most two bets per window in total.
 # Needs LIVE_OPERATOR_DEMO=1 in .env.live (and the agents restarted).
-# Expected result: about 1 to 3 bets an hour, most of them small wins and an occasional full-dollar loss. Positive on average only if his chance is honest; check it after 30 bets.
+# Expected result: about 2 to 4 bets an hour, most of them small wins and an occasional full-dollar loss. Positive on average only if his chance is honest; check it after 30 bets.
 # Create it from #ai-pod-fund-live in Buzz: Workflows -> Create workflow -> YAML tab -> paste this file.
 # Starts disabled. Run it once by hand, then turn it on. Buzz runs schedules on UTC. Turn it off before the deadline (Dec 6, 11:00 AM ET).
 name: "LIVE Sherlock: bet a late favorite once per 15-minute window (standing order) - real money"
-description: "Once per 15-minute window (minute 7 past each quarter-hour, UTC, about 8 minutes left), Sherlock records any finished bet, then places up to two $1 Polymarket bets on BTC, ETH, SOL or XRP favorites priced 0.70 to 0.90 only if his Chainlink-based chance beats the price by 3 points. Otherwise he says why not. The record labels each order operator-directed."
+description: "Twice per 15-minute window (minutes 5 and 9 past each quarter-hour, UTC, about 10 and 6 minutes left), Sherlock records any finished bet, then places up to two $1 Polymarket bets on BTC, ETH, SOL or XRP favorites priced 0.70 to 0.90 only if his Chainlink-based chance beats the price by 3 points. Otherwise he says why not. The record labels each order operator-directed."
 enabled: false
 trigger:
   on: schedule
-  cron: "7,22,37,52 * * * *"
+  cron: "5,9,20,24,35,39,50,54 * * * *"
 steps:
   - id: sherlock_bets_late_favorite
     name: "Sherlock: record results, then bet a late favorite if one qualifies (standing operator order)"
     action: send_message
-    text: "@Sherlock - PM standing operator order (once per 15-minute window): FIRST follow the Learn from your results section of your AGENTS.md (call fund_get_results, which records any finished bet on the public record, then write a reflection on each one that needs it). THEN follow the Late favorites section: place a $1 bet on each of the best TWO qualifying coins (one if only one qualifies): a BTC, ETH, SOL or XRP 15-minute market with 5 to 9 minutes left that has a favorite priced 0.70 to 0.90 whose model chance (from crypto_price_context, which reads Chainlink) is at least 3 points above the real best ask. If none qualifies, do not trade: say so with the closest setup and the one number that kept it out. Do not run extra analysis. Pass operator_note quoting this order, and confidence equal to the tool's chance. Reply ONLY in the short plain-English layout from your AGENTS.md (bold headings, no jargon)."
+    text: "@Sherlock - PM standing operator order (twice per 15-minute window; at most two bets per window in total): FIRST follow the Learn from your results section of your AGENTS.md (call fund_get_results, which records any finished bet on the public record, then write a reflection on each one that needs it). THEN follow the Late favorites section: place a $1 bet on each of the best TWO qualifying coins (one if only one qualifies): a BTC, ETH, SOL or XRP 15-minute market with 4 to 10 minutes left that has a favorite priced 0.70 to 0.90 whose model chance (from crypto_price_context, which reads Chainlink) is at least 3 points above the real best ask. If none qualifies, do not trade: say so with the closest setup and the one number that kept it out. Do not run extra analysis. Pass operator_note quoting this order, and confidence equal to the tool's chance. Reply ONLY in the short plain-English layout from your AGENTS.md (bold headings, no jargon)."
