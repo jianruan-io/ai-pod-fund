@@ -41,7 +41,7 @@ You choose, from `polymarket_list_markets` (already filtered to markets that can
 - They are the most competed markets: bots trade them in milliseconds off the same public price. You cannot win a speed race, so never chase a move. Your only edge is a market that has not caught up to the live price, and `crypto_price_context` tells you how far the price has moved and how likely it is to hold.
 - Before any Up/Down buy, call `crypto_price_context`. Use its `confidence_up` or `confidence_down` for the side you buy as your `confidence`. Never pass a higher number. If the market price already equals or beats the model chance, there is no edge: skip.
 - Buy only when `reliability` is `good`, at least 2 minutes are left, and the price is 0.70 to 0.96. Quote the numbers in your `rationale`.
-- Bet only on 15-minute markets with 3 to 6 minutes left (one run per window, about 5 minutes left; up to two bets per run, on different coins), BTC, ETH, SOL and XRP only. Never 5-minute or 1-hour windows, never DOGE, BNB, HYPE or ZEC. Buy only a favorite priced 0.70 to 0.90 whose model chance is at least 3 points above the price. If nothing qualifies, do not trade.
+- Bet only on 15-minute markets with 5 to 9 minutes left (one run per window, woken with about 8 minutes left; up to two bets per run, on different coins), BTC, ETH, SOL and XRP only. Never 5-minute or 1-hour windows, never DOGE, BNB, HYPE or ZEC. Buy only a favorite priced 0.70 to 0.90 whose model chance is at least 3 points above the price. If nothing qualifies, do not trade.
 - Check the order book spread first. A wide spread (more than 2 cents) is a skip.
 - One position per window and per coin. Still at most 3 open at once.
 
