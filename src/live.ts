@@ -23,6 +23,9 @@ export interface LiveSettings {
   minBalanceUsd: number
   /** operator-directed trades allowed (LIVE_OPERATOR_DEMO=1): one order the operator told the agent to place, which skips the confidence, edge and price-range rules only */
   operatorDemo?: boolean
+  /** operator-directed buys must still be priced inside this band (default 0.80 to 0.90): late favorites only */
+  operatorMinPrice?: number
+  operatorMaxPrice?: number
   /** events stamped before this moment are pre-launch and are left out of the books (they stay in the chain) */
   startAtIso?: string
 }
@@ -87,8 +90,19 @@ export function checkLiveGate(order: LiveOrder, live: LiveSettings): LiveGate {
       if ((order.confidence as number) < p + live.minEdge - EPS) {
         return { ok: false, reason: `no edge: confidence ${order.confidence} must beat the price ${p} by at least ${live.minEdge} to cover costs` }
       }
-    } else if (typeof p !== 'number' || p < 0.05 || p > 0.97) {
-      return { ok: false, reason: `even an operator-directed buy must be priced 0.05 to 0.97 (this one is ${p ?? 'unknown'})` }
+    } else {
+      const lo = live.operatorMinPrice ?? 0.8
+      const hi = live.operatorMaxPrice ?? 0.9
+      if (typeof p !== 'number' || p < lo - EPS || p > hi + EPS) {
+        return { ok: false, reason: `even an operator-directed buy must be priced ${lo} to ${hi} (this one is ${p ?? 'unknown'}): only strong, late favorites` }
+      }
+      // the standing order tells him to act, not to overpay: his own chance must still beat the price by the edge, and he must state it
+      if (typeof order.confidence !== 'number' || !(order.confidence >= 0 && order.confidence <= 1)) {
+        return { ok: false, reason: 'even an operator-directed buy needs your model chance as confidence (0 to 1), so the edge can be checked' }
+      }
+      if (order.confidence < p + live.minEdge - EPS) {
+        return { ok: false, reason: `no edge: model chance ${order.confidence} must beat the price ${p} by at least ${live.minEdge}; skip this one` }
+      }
     }
     if ((order.heldShares ?? 0) > 0) return { ok: false, reason: 'thesis: one position per outcome, no adding to it' }
     const latest = deadline - live.settleBufferHours * 3_600_000
