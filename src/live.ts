@@ -23,7 +23,7 @@ export interface LiveSettings {
   minBalanceUsd: number
   /** operator-directed trades allowed (LIVE_OPERATOR_DEMO=1): one order the operator told the agent to place, which skips the confidence, edge and price-range rules only */
   operatorDemo?: boolean
-  /** operator-directed buys must still be priced inside this band (default 0.80 to 0.90): late favorites only */
+  /** operator-directed buys must still be priced inside this band (default 0.70 to 0.90): late favorites only */
   operatorMinPrice?: number
   operatorMaxPrice?: number
   /** events stamped before this moment are pre-launch and are left out of the books (they stay in the chain) */
@@ -91,7 +91,7 @@ export function checkLiveGate(order: LiveOrder, live: LiveSettings): LiveGate {
         return { ok: false, reason: `no edge: confidence ${order.confidence} must beat the price ${p} by at least ${live.minEdge} to cover costs` }
       }
     } else {
-      const lo = live.operatorMinPrice ?? 0.8
+      const lo = live.operatorMinPrice ?? 0.7
       const hi = live.operatorMaxPrice ?? 0.9
       if (typeof p !== 'number' || p < lo - EPS || p > hi + EPS) {
         return { ok: false, reason: `even an operator-directed buy must be priced ${lo} to ${hi} (this one is ${p ?? 'unknown'}): only strong, late favorites` }
