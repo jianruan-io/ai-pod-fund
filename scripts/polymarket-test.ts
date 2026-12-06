@@ -1,6 +1,6 @@
 // Operator run, real money: `pnpm polymarket:test -- --slug <market-slug> --side <up|down>` is a DRY RUN (reads only, places nothing).
 // Add `--execute` to place ONE small market buy. Spend is capped at $2 here no matter what is passed.
-// Keys come from .env.polymarket (filled once by `pnpm polymarket:env`, which only you run); nothing is printed.
+// Keys come from .env.polymarket (POLYMARKET_PRIVATE_KEY and POLYMARKET_WALLET_ADDRESS); nothing is printed.
 import { createSecureClient, forkEnvironmentConfig, OrderSide, relayerApiKey } from '@polymarket/client'
 import { privateKey } from '@polymarket/client/viem'
 
@@ -40,7 +40,7 @@ if (!slug || !side) {
   process.exit(1)
 }
 if (!key || !wallet) {
-  console.error('Missing POLYMARKET_PRIVATE_KEY or POLYMARKET_WALLET_ADDRESS. Run: pnpm polymarket:env')
+  console.error('Missing POLYMARKET_PRIVATE_KEY or POLYMARKET_WALLET_ADDRESS. Put them in .env.polymarket')
   process.exit(1)
 }
 if (!Number.isFinite(amount) || amount <= 0) {
@@ -51,7 +51,7 @@ if (!Number.isFinite(amount) || amount <= 0) {
 // MetaMask exports the key as 64 hex characters without 0x. Accept both; never print the key itself.
 const hex = key.trim().replace(/^["']|["']$/g, '').replace(/^0x/i, '')
 if (!/^[0-9a-fA-F]{64}$/.test(hex)) {
-  console.error(`POLYMARKET_PRIVATE_KEY is not a 64-character hex key (found ${hex.length} characters after removing 0x). Re-copy it into 1Password and run pnpm polymarket:env again.`)
+  console.error(`POLYMARKET_PRIVATE_KEY is not a 64-character hex key (found ${hex.length} characters after removing 0x). Re-copy it and run pnpm polymarket:env again.`)
   process.exit(1)
 }
 const address = wallet.trim()

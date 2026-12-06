@@ -10,9 +10,7 @@
     "setup:hedera": "tsx scripts/setup-hedera.ts",
     "agents:workspaces": "pnpm build && bash scripts/workspace.sh all",
     "setup:hedera:live": "tsx scripts/setup-hedera.ts --live",
-    "live:env": "op inject -i .env.live.example -o .env.live --force",
     "agents:workspaces:live": "pnpm build && bash scripts/workspace.sh live all",
-    "env:fill": "op inject -i .env.example -o .env --force",
     "test": "pnpm test:unit && pnpm test:integration && pnpm test:e2e",
     "test:unit": "vitest run src/__tests__/unit",
     "test:integration": "vitest run src/__tests__/integration",
@@ -26,7 +24,6 @@
     "demo:onchain": "tsx scripts/demo-onchain.ts",
     "check:onchain": "tsx scripts/check-onchain.ts",
     "worktree": "bash scripts/new-worktree.sh",
-    "polymarket:env": "op inject -i .env.polymarket.example -o .env.polymarket --force",
     "polymarket:test": "tsx scripts/polymarket-test.ts",
     "live:balances": "tsx scripts/live-balances.ts",
     "mainnet:swap-test": "tsx scripts/mainnet-swap-test.ts"

@@ -13,6 +13,9 @@ e2e/proof/
 test-results/
 web/dist
 .env.polymarket
-!.env.polymarket.example
 .env.live
-!.env.live.example
+
+# personal tooling, not part of the project
+/.mcp.json
+.claude/skills/
+.playwright-mcp/

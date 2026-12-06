@@ -2,7 +2,7 @@
 //   pnpm mainnet:swap-test                         DRY RUN: reads the pool and your balance, places nothing.
 //   pnpm mainnet:swap-test -- --execute            Adds liquidity with up to $1 (swap part of the HBAR to USDC, then add).
 //   pnpm mainnet:swap-test -- --execute --remove   Same, then removes everything it just added.
-// Spend is capped at $2 here no matter what is passed. Keys come from .env.live (filled by `pnpm live:env`); nothing is printed.
+// Spend is capped at $2 here no matter what is passed. Keys come from .env.live; nothing is printed.
 import { loadConfig } from '../src/config.js'
 import { hederaBalanceUsd } from '../src/balances.js'
 import { createHederaSaucerExecutor, SaucerSwapClient } from '../src/venues/saucerswap.js'
@@ -27,7 +27,7 @@ if (!Number.isFinite(budget) || budget <= 0) {
 
 const config = loadConfig({ ...process.env, ROLE: 'mike', MODE: 'live' })
 if (!config.hedera || config.hedera.network !== 'mainnet') {
-  console.error('This needs the Hedera mainnet settings from .env.live (run pnpm live:env).')
+  console.error('This needs the Hedera mainnet settings from .env.live (fill .env.live from .env.example).')
   process.exit(1)
 }
 

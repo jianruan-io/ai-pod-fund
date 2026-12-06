@@ -18,7 +18,7 @@ The server reads its role from the `ROLE` environment variable. The pod of a tra
 
 ## Agents in Buzz
 
-The three agents are defined in [`agents/`](agents/README.md), in the same layout as Orbbit's Buzz agents (`AGENTS.md`, `.mcp.json`, `.claude/settings.json`). Set up with `pnpm agents:workspaces`.
+The three agents are defined in [`agents/`](agents/README.md), in the layout Buzz expects (`AGENTS.md`, `.mcp.json`, `.claude/settings.json`). Set up with `pnpm agents:workspaces`.
 
 ## MCP tools
 
@@ -88,20 +88,13 @@ pnpm check:onchain <topicId>          # PASS only if the page's numbers equal an
 pnpm demo:onchain                     # creates a fresh test topic, runs a short session into it, prints the page link
 ```
 
-## Secrets: 1Password fills `.env` once
+## Secrets: your own `.env`
 
-`.env.example` is committed and holds `op://` references for the secrets. One command fills the gitignored `.env` with the real values; after that every script and test just reads `.env` and never calls 1Password.
-
-| 1Password item (vault `ETHGlobal`) | Field | Used for |
-|---|---|---|
-| `Hedera Test` | `ACCOUNT_ID` | Hedera testnet account |
-| `Hedera Test` | `HEX_ENCODED_PRIVATE_KEY` | ECDSA key that signs transactions |
-| `Hedera Test` | `TOPIC_ID` | HCS topic; created once by `pnpm setup:hedera` |
+`.env.example` is committed with placeholders only. Copy it to `.env` and fill in your own Hedera testnet account (the real `.env` is gitignored and never committed). For real money, copy the LIVE section into `.env.live` (also gitignored).
 
 ```
-op signin
-pnpm env:fill         # once: writes .env from .env.example using 1Password
-pnpm setup:hedera     # once, only if the topic does not exist yet
+cp .env.example .env  # then fill in your values
+pnpm setup:hedera     # once, only if the topic does not exist yet; paste the printed topic id into .env
 pnpm check:live       # every tool against real services (real Hedera testnet liquidity add and remove), then reads the topic back
 ```
 

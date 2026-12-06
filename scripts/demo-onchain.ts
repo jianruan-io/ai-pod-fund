@@ -1,6 +1,6 @@
 // Demo run: `pnpm demo:onchain`. Creates a fresh Hedera testnet topic, runs a short paper and testnet fund session
 // into it (every event is posted to the topic first), and prints the page link. Uses a temp ledger, so nothing local
-// is needed. Secrets come from .env (filled once by `pnpm env:fill`); the key never leaves this process.
+// is needed. Secrets come from .env (copy .env.example and fill it); the key never leaves this process.
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -24,7 +24,7 @@ try {
 const account = process.env.HEDERA_TESTNET_ACCOUNT_ID
 const key = process.env.HEDERA_TESTNET_PRIVATE_KEY
 if (!account || !key) {
-  console.error('Missing Hedera settings. Run: pnpm env:fill')
+  console.error('Missing Hedera settings. Copy .env.example to .env and fill it')
   process.exit(1)
 }
 

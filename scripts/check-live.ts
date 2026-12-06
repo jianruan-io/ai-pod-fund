@@ -1,5 +1,5 @@
 // Operator run: `pnpm check:live`. Calls every tool against the real services and prints PASS or FAIL per tool.
-// Run with `pnpm check:live` (secrets come from 1Password via .env.tpl). Needs the Hedera testnet settings; the Pyth check runs only if PYTH_API_KEY is set.
+// Run with `pnpm check:live` (settings come from .env). Needs the Hedera testnet settings; the Pyth check runs only if PYTH_API_KEY is set.
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -60,7 +60,7 @@ async function check(tool: string, run: () => Promise<Record<string, any>>, note
 
 const config = loadConfig({ ...process.env, ROLE: 'tywin', MODE: 'paper' })
 if (!config.hedera) {
-  console.error('Missing Hedera settings. Run `pnpm setup:hedera`, then `pnpm check:live` (it reads them from 1Password).')
+  console.error('Missing Hedera settings. Copy .env.example to .env and fill it, run `pnpm setup:hedera`, then `pnpm check:live`.')
   process.exit(1)
 }
 

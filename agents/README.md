@@ -1,6 +1,6 @@
 # Fund agents in Buzz
 
-Three agents run the fund inside [Buzz](https://buzz.orbbit.co): Tywin (CIO, risk desk), Sherlock (pod A, Polymarket) and Mike (pod B, SaucerSwap). The layout follows Orbbit's `buzz-agents` repo (private: `orbbit-tech/buzz-agents`): one folder per agent with an `AGENTS.md` (Buzz settings in the header, then role, focus, out of scope, good to know, never), a `.mcp.json` and a `.claude/settings.json`.
+Three agents run the fund inside Buzz: Tywin (CIO, risk desk), Sherlock (pod A, Polymarket) and Mike (pod B, SaucerSwap). Each agent has its own folder with an `AGENTS.md` (Buzz settings in the header, then role, focus, out of scope, good to know, never), a `.mcp.json` and a `.claude/settings.json`.
 
 ```
 agents/
@@ -20,7 +20,7 @@ All three start the same server (`dist/server.js`), but each sets its own `ROLE`
 
 ## Set up (test mode, paper and Hedera testnet)
 
-1. `pnpm env:fill` once to fill `.env` from 1Password (the server reads secrets from the repo's `.env`).
+1. Copy `.env.example` to `.env` and fill in your own values (the server reads secrets from the repo's `.env`).
 2. `pnpm agents:workspaces` builds the server and creates `~/ai-pod-fund-workspaces/test/<agent>/` for each agent, with links to its `AGENTS.md` and settings and a generated `.mcp.json`. Rerun it if the repo moves.
 3. In Buzz, set each agent's Settings, Workspace to its folder under `~/ai-pod-fund-workspaces/test/`, add it to the `ai-pod-fund-test` channel, set respond to owner only, and leave Instructions empty.
 4. Optional: create the tick workflow from `agents/workflows/test-fund-cycle-every-30min.yaml` (Workflows, Create workflow, YAML tab).
@@ -29,7 +29,7 @@ All three start the same server (`dist/server.js`), but each sets its own `ROLE`
 
 Same three agents, re-pointed to live folders. While they point at live, they are not running test. The live folders add [`LIVE_RULES.md`](LIVE_RULES.md): confidence of at least 0.8 on every trade, the deadline, the dollar caps.
 
-1. You run `pnpm live:env` (fills `.env.live` from 1Password) and `pnpm setup:hedera:live` (creates the mainnet topic once). Put the topic id in `LIVE_TOPIC` in `web/src/App.tsx` so the page's Live toggle shows it.
+1. Fill `.env.live` from the LIVE section of `.env.example`, then run `pnpm setup:hedera:live` (creates the mainnet topic once). Put the topic id in `LIVE_TOPIC` in `web/src/App.tsx` so the page's Live toggle shows it.
 2. `pnpm agents:workspaces:live` builds the server and makes `~/ai-pod-fund-workspaces/live/<agent>/`.
 3. In Buzz, for each existing agent: Settings, Workspace, point it to its folder under `~/ai-pod-fund-workspaces/live/`. Create the channel `ai-pod-fund-live`, add the three agents, owner only. To go back to test, point them back at `.../test/`.
 4. Create three workflows from `agents/workflows/live-sherlock-late-favorite-once-per-15min-window.yaml`, `live-mike-pool-check-hourly.yaml` and `live-tywin-fund-report-every-30min.yaml` (each starts disabled). Run each once by hand, check the page, then enable them.
