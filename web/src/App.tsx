@@ -261,10 +261,10 @@ function useMarketInfo(ids: string[]) {
   return info
 }
 
-const COIN_FILE: Record<string, string> = { Bitcoin: 'btc', Ethereum: 'eth', Solana: 'sol', XRP: 'xrp' }
+const COIN_FILE: Record<string, string> = { Bitcoin: 'btc.webp', Ethereum: 'eth.webp', Solana: 'sol.webp', XRP: 'xrp.svg' }
 function CoinIcon({ question }: { question: string }) {
   const name = Object.keys(COIN_FILE).find((c) => question.startsWith(c))
-  return name ? <img className="coin" src={`/coins/${COIN_FILE[name]}.svg`} alt={name} title={name} /> : <span className="coin" />
+  return name ? <img className={`coin ${name === 'XRP' ? 'xrp' : ''}`} src={`/coins/${COIN_FILE[name]}`} alt={name} title={name} /> : <span className="coin" />
 }
 
 function ActivityIcon({ kind }: { kind: Bet['activity'] }) {
