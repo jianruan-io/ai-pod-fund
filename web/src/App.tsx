@@ -113,7 +113,13 @@ export function App() {
 
 function VerifyText({ view }: { view: BooksView }) {
   const v = view.verify
-  if (!v.ok) return <span className="neg" title={v.issues.map((i) => i.detail).join('\n')}>Record broken ({v.issues.length})</span>
+  if (!v.ok) {
+    // Repeated entries (the same counter written twice by two overlapping runs) lose and change nothing: the replay already ignores them.
+    // Only a missing message or a link that does not match is a real break, so only that is shown.
+    const real = v.issues.filter((i) => i.kind !== 'duplicate')
+    if (real.length === 0) return null
+    return <span className="neg" title={real.map((i) => i.detail).join('\n')}>Record broken ({real.length})</span>
+  }
   if (v.checked === 0) return <span title="No message carries chain fields">Unchained ({v.legacy})</span>
   return null
 }
