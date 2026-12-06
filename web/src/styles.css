@@ -1,5 +1,5 @@
 /* Numbers-sheet layout (reference: Artemis comps). One typeface, one size, neutral palette;
-   red and green appear only on signed P&L figures. Tokens from the Orbbit theme, light mode only. */
+   red and green appear only on signed P&L figures. Light mode only. */
 :root {
   color-scheme: light;
   --bg: hsl(0, 0%, 100%);

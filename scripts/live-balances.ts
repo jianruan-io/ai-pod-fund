@@ -12,7 +12,7 @@ const reserve = Number(process.env.LIVE_MIN_BALANCE_USD ?? '5')
 const poly = process.env.POLYMARKET_WALLET_ADDRESS?.trim()
 const hedera = process.env.HEDERA_MAINNET_ACCOUNT_ID?.trim()
 if (!poly || !hedera) {
-  console.error('Need POLYMARKET_WALLET_ADDRESS and HEDERA_MAINNET_ACCOUNT_ID (run pnpm live:env, or pass them in the shell).')
+  console.error('Need POLYMARKET_WALLET_ADDRESS and HEDERA_MAINNET_ACCOUNT_ID (put them in .env.live, or pass them in the shell).')
   process.exit(1)
 }
 
